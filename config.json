@@ -1,0 +1,14 @@
+{
+  "moonlightPath": "C:\\Program Files\\Moonlight Game Streaming\\Moonlight.exe",
+  "refreshSeconds": 5,
+  "wakeTimeoutSeconds": 180,
+  "hosts": [
+    {
+      "name": "MY-PC",
+      "address": "100.64.0.10",
+      "defaultApp": "Desktop",
+      "apps": ["Desktop", "Steam Big Picture"],
+      "wakeCommand": "ssh -p 8022 user@100.64.0.20 wakeonlan AA-BB-CC-DD-EE-FF"
+    }
+  ]
+}
