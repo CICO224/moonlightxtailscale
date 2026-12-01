@@ -41,6 +41,7 @@ public partial class MainWindow : Window
         UpdateEmptyState();
         UpdateConnectionCards();
         SyncTaskbar();
+        SyncUpdates();
     }
 
     public void SyncSettings()
@@ -88,7 +89,7 @@ public partial class MainWindow : Window
             TsConnect.Visibility = Visibility.Visible;
         }
 
-        var relayIp = _c.Hosts.Select(h => Wake.RelayIp(h.Config.WakeCommand)).FirstOrDefault(ip => ip != null);
+        var relayIp = _c.Hosts.Select(h => h.Config.Wake).Where(w => w.HasRelay).Select(w => w.RelayHost).FirstOrDefault();
         if (relayIp == null)
         {
             SetDot(RelayDot, "SystemFillColorNeutralBrush");
@@ -159,13 +160,15 @@ public partial class MainWindow : Window
     private void ShowDetails(HostViewModel h)
     {
         var peer = h.Peer;
-        var relay = _c.Tailscale?.FindPeer(Wake.RelayIp(h.Config.WakeCommand));
+        var w = h.Config.Wake;
+        var relay = w.HasRelay ? _c.Tailscale?.FindPeer(w.RelayHost) : null;
         var sb = new StringBuilder();
         sb.AppendLine($"Name            {h.Name}");
         sb.AppendLine($"Address         {h.Address}");
         sb.AppendLine($"Status          {h.StatusText}");
         sb.AppendLine($"Apps            {string.Join(", ", h.Config.Apps)}");
         sb.AppendLine($"Default app     {h.Config.DefaultApp}");
+        sb.AppendLine($"Stream quality  {h.Config.Preset} ({StreamPresets.Describe(h.Config.Preset)})");
         sb.AppendLine();
         if (peer != null)
         {
@@ -178,14 +181,19 @@ public partial class MainWindow : Window
         }
         else sb.AppendLine("Tailscale       not found in your tailnet");
         sb.AppendLine();
-        sb.AppendLine($"Wake command    {h.Config.WakeCommand}");
-        if (relay != null) sb.AppendLine($"Wake relay      {relay.HostName} · {(relay.Online ? "online" : "offline")}");
+        sb.AppendLine($"MAC address     {(w.IsConfigured ? w.Mac : "not set")}");
+        sb.AppendLine($"Home network    {(string.IsNullOrEmpty(h.Config.LanAddress) ? "not seen yet" : h.Config.LanAddress)}" +
+                      (HomeNetwork.IsOnSameLan(h.Config.LanAddress) ? " · you're on it (wakes directly)" : ""));
+        sb.AppendLine($"Wake relay      {(w.HasRelay ? w.RelayKey : "none (local wake only)")}");
+        if (relay != null) sb.AppendLine($"Relay status    {relay.HostName} · {(relay.Online ? "online" : "offline")}");
+        sb.AppendLine($"Wake key        {(WakeClient.HasKey ? "created" : "not created yet")}");
         InfoDialog.Show(this, $"Details · {h.Name}", sb.ToString());
     }
 
     private void EditHost(HostViewModel? h)
     {
-        var dlg = new HostDialog(h?.Config.Clone()) { Owner = this };
+        var template = _c.Hosts.Select(x => x.Config.Wake).FirstOrDefault(x => x.HasRelay);
+        var dlg = new HostDialog(h?.Config.Clone(), template) { Owner = this };
         if (dlg.ShowDialog() != true || dlg.Result == null) return;
         if (h == null) _c.AddHost(dlg.Result);
         else _c.ReplaceHost(h, dlg.Result);
@@ -193,9 +201,9 @@ public partial class MainWindow : Window
 
     private void RemoveHost(HostViewModel h)
     {
-        var r = MessageBox.Show(this, $"Remove {h.Name} from this app?\n\nIt stays paired in Moonlight.", "Remove PC",
-            MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (r == MessageBoxResult.Yes) _c.RemoveHost(h);
+        if (MessageDialog.Show(this, "Remove PC", $"Remove {h.Name} from this app?\n\nIt stays paired in Moonlight.",
+                MessageDialogButtons.YesNo, MessageDialogIcon.Question))
+            _c.RemoveHost(h);
     }
 
     // ------------------------------------------------------------------ menus
@@ -227,8 +235,8 @@ public partial class MainWindow : Window
         m.Items.Add(new Separator());
         Item("Test network", "", () => _ = TestNetworkAsync(h));
         Item("View details", "", () => ShowDetails(h));
-        if (Wake.SshTarget(h.Config.WakeCommand) != null)
-            Item("Set up passwordless wake…", "", () => Wake.SetupSshKey(h.Config));
+        if (h.Config.Wake.HasRelay)
+            Item("Set up passwordless wake…", "\uE8D7", () => _ = _c.SetupPasswordlessAsync(h));
         m.Items.Add(new Separator());
         Item("Edit PC…", "", () => EditHost(h));
         Item("Remove PC", "", () => RemoveHost(h));
@@ -314,6 +322,55 @@ public partial class MainWindow : Window
             _c.SaveConfig();
             SyncSettings();
         }
+    }
+
+    // ------------------------------------------------------------------ updates
+
+    private bool _checkingUpdates;
+
+    private void SyncUpdates()
+    {
+        AutoUpdateToggle.IsChecked = _c.Config.CheckForUpdates;
+        var current = $"v{Updates.Current.ToString(3)}";
+        if (_checkingUpdates) { UpdateCaption.Text = $"{current} · checking…"; return; }
+        if (_c.AvailableUpdate is { } u)
+        {
+            UpdateCaption.Text = $"{u.Tag} is available (you have {current})";
+            UpdateButton.Content = $"Get {u.Tag}";
+            UpdateButton.SetResourceReference(StyleProperty, "AccentButtonStyle");
+            return;
+        }
+        UpdateButton.Content = "Check now";
+        UpdateButton.ClearValue(StyleProperty);
+        UpdateCaption.Text = _c.Config.LastUpdateCheck is { } last
+            ? $"{current} · up to date (checked {last.ToLocalTime():g}) · checks GitHub once a day when on"
+            : $"{current} · checks GitHub for new versions once a day when on";
+    }
+
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (_c.AvailableUpdate is { } u)
+        {
+            Process.Start(new ProcessStartInfo(u.Url) { UseShellExecute = true });
+            return;
+        }
+        _checkingUpdates = true;
+        UpdateButton.IsEnabled = false;
+        SyncUpdates();
+        var latest = await _c.CheckForUpdatesAsync(onlyIfDue: false);
+        _checkingUpdates = false;
+        if (!IsLoaded) return;
+        UpdateButton.IsEnabled = true;
+        SyncUpdates();
+        if (latest == null) _c.Log("Couldn't reach GitHub to check for updates");
+        else if (_c.AvailableUpdate == null) _c.Log($"You're on the latest version (v{Updates.Current.ToString(3)})");
+    }
+
+    private void AutoUpdateToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _c.Config.CheckForUpdates = AutoUpdateToggle.IsChecked == true;
+        _c.SaveConfig();
+        SyncUpdates();
     }
 
     private void OpenConfigFolder_Click(object sender, RoutedEventArgs e) =>

@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -13,10 +15,9 @@ namespace MoonlightTailscale;
 public partial class App : Application
 {
     private const string MutexName = @"Local\MoonlightTailscale.Instance";
-    private const string ShowEventName = @"Local\MoonlightTailscale.Show";
+    private const string PipeName = "MoonlightTailscale.Commands";
 
     private Mutex? _mutex;
-    private EventWaitHandle? _showEvent;
     private Forms.NotifyIcon? _tray;
     private AppController? _controller;
     private MainWindow? _main;
@@ -34,36 +35,106 @@ public partial class App : Application
         _mutex = new Mutex(true, MutexName, out var isFirst);
         if (!isFirst)
         {
-            // Already running: ask the existing instance to show its window.
-            try { EventWaitHandle.OpenExisting(ShowEventName).Set(); } catch { }
+            // Already running: hand our arguments (or "show") to the existing instance.
+            SendToRunningInstance(e.Args);
             Shutdown();
             return;
         }
 
         base.OnStartup(e);
-        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
-        var listener = new Thread(() =>
-        {
-            while (_showEvent.WaitOne())
-            {
-                if (IsExiting) return;
-                Dispatcher.BeginInvoke(ShowMain);
-            }
-        }) { IsBackground = true };
-        listener.Start();
+        StartCommandServer();
 
         AutoStart.Refresh();
         _controller = new AppController();
+        _controller.HostsChanged += UpdateJumpList;
         CreateTray();
+        UpdateJumpList();
 
+        var wake = e.Args.Any(a => a.Equals("--wake", StringComparison.OrdinalIgnoreCase));
         var startInTray = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
-        if (!startInTray) ShowMain();
+        if (wake)
+        {
+            // Started from the jump list: get the PC's status first, then wake / stream it.
+            var args = e.Args;
+            _ = _controller.RefreshAsync().ContinueWith(_ => Dispatcher.BeginInvoke(() => _controller.HandleCommand(args)));
+        }
+        else if (!startInTray) ShowMain();
         else
         {
             // First status check, then give back the memory used while starting up.
             _ = _controller.RefreshAsync().ContinueWith(_ =>
                 Dispatcher.BeginInvoke(AppController.TrimMemory, DispatcherPriority.ApplicationIdle));
         }
+    }
+
+    // ------------------------------------------------------------------ single instance + jump list
+
+    private static void SendToRunningInstance(string[] args)
+    {
+        try
+        {
+            using var c = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            c.Connect(2000);
+            using var w = new StreamWriter(c);
+            w.Write(args.Length == 0 ? "--show" : string.Join("\n", args));
+        }
+        catch { }
+    }
+
+    /// <summary>Listens for commands from later launches (jump list, shortcuts). Only this Windows user can connect.</summary>
+    private void StartCommandServer()
+    {
+        var t = new Thread(() =>
+        {
+            while (!IsExiting)
+            {
+                try
+                {
+                    using var s = new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly);
+                    s.WaitForConnection();
+                    using var r = new StreamReader(s);
+                    var text = r.ReadToEnd();
+                    if (text.Length > 1000) continue;
+                    var args = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    Dispatcher.BeginInvoke(() => HandleArgs(args));
+                }
+                catch { Thread.Sleep(500); }
+            }
+        }) { IsBackground = true, Name = "command-pipe" };
+        t.Start();
+    }
+
+    private void HandleArgs(string[] args)
+    {
+        if (IsExiting || _controller == null) return;
+        if (args.Any(a => a.Equals("--wake", StringComparison.OrdinalIgnoreCase))) _controller.HandleCommand(args);
+        else ShowMain();
+    }
+
+    /// <summary>Right-click the taskbar / Start icon → "Wake &amp; stream &lt;PC&gt;".</summary>
+    private void UpdateJumpList()
+    {
+        if (_controller == null) return;
+        try
+        {
+            var exe = Environment.ProcessPath!;
+            var list = new System.Windows.Shell.JumpList { ShowRecentCategory = false, ShowFrequentCategory = false };
+            foreach (var h in _controller.Hosts)
+            {
+                list.JumpItems.Add(new System.Windows.Shell.JumpTask
+                {
+                    Title = $"Wake & stream {h.Name}",
+                    Description = $"Stream {h.Config.DefaultApp} from {h.Name}, waking it first if it's off",
+                    ApplicationPath = exe,
+                    Arguments = $"--wake \"{h.Name.Replace("\"", "\\\"")}\"",
+                    IconResourcePath = exe,
+                    CustomCategory = "PCs",
+                });
+            }
+            System.Windows.Shell.JumpList.SetJumpList(this, list);
+            list.Apply();
+        }
+        catch { }
     }
 
     // ------------------------------------------------------------------ main window
@@ -222,7 +293,6 @@ public partial class App : Application
         _controller?.Stop();
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
         _main?.Close();
-        _showEvent?.Set();
         Shutdown();
     }
 

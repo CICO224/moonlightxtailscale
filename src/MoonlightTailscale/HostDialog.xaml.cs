@@ -11,12 +11,19 @@ public partial class HostDialog : Window
 
     public HostConfig? Result { get; private set; }
 
-    public HostDialog(HostConfig? existing)
+    /// <param name="existing">PC to edit, or null to add one.</param>
+    /// <param name="relayTemplate">Relay of another PC, pre-filled when adding (most people have one relay).</param>
+    public HostDialog(HostConfig? existing, WakeConfig? relayTemplate = null)
     {
         InitializeComponent();
+        // Never taller than the screen: the form scrolls instead.
+        MaxHeight = SystemParameters.WorkArea.Height - 24;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         _paired = Moonlight.PairedHosts();
         foreach (var p in _paired) NameBox.Items.Add(p.Name);
+        foreach (var p in StreamPresets.All) PresetBox.Items.Add(p);
 
+        var w = existing?.Wake ?? new WakeConfig();
         if (existing != null)
         {
             Title = Heading.Text = "Edit PC";
@@ -26,21 +33,42 @@ public partial class HostDialog : Window
             apps.Remove(existing.DefaultApp);
             apps.Insert(0, existing.DefaultApp);
             AppsBox.Text = string.Join(", ", apps);
-            WakeBox.Text = existing.WakeCommand;
+            PresetBox.SelectedItem = existing.Preset;
         }
         else
         {
             AppsBox.Text = "Desktop";
+            PresetBox.SelectedItem = StreamPresets.Default;
+            if (relayTemplate is { HasRelay: true }) w = new WakeConfig { RelayHost = relayTemplate.RelayHost, RelayPort = relayTemplate.RelayPort, RelayUser = relayTemplate.RelayUser };
         }
+
+        MacBox.Text = w.Mac;
+        UseRelayBox.IsChecked = w.HasRelay;
+        RelayHostBox.Text = w.RelayHost;
+        RelayPortBox.Text = w.HasRelay ? w.RelayPort.ToString() : "22";
+        RelayUserBox.Text = w.RelayUser;
+        UpdateRelayPanel();
         Loaded += (_, _) => NameBox.Focus();
     }
+
+    private void UpdateRelayPanel()
+    {
+        var on = UseRelayBox.IsChecked == true;
+        RelayPanel.IsEnabled = on;
+        RelayPanel.Opacity = RelayHint.Opacity = on ? 1 : 0.5;
+    }
+
+    private void UseRelay_Changed(object sender, RoutedEventArgs e) => UpdateRelayPanel();
+
+    private void PresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        PresetHint.Text = StreamPresets.Describe(PresetBox.SelectedItem as string ?? StreamPresets.Default);
 
     private void NameBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (NameBox.SelectedItem is not string name) return;
-        var p = _paired.FirstOrDefault(x => x.Name == name);
+        var paired = _paired.FirstOrDefault(x => x.Name == name);
         if (string.IsNullOrWhiteSpace(AddressBox.Text) || _paired.Any(x => x.Address == AddressBox.Text))
-            AddressBox.Text = p.Address;
+            AddressBox.Text = paired.Address;
         var apps = Moonlight.AppsFor(name);
         if (apps.Count > 0)
         {
@@ -52,29 +80,35 @@ public partial class HostDialog : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        var name = NameBox.Text.Trim();
-        var address = AddressBox.Text.Trim();
         var apps = AppsBox.Text.Split(',').Select(a => a.Trim()).Where(a => a.Length > 0).Distinct().ToList();
-
-        string? error = null;
-        if (name.Length == 0) error = "Enter the PC's name as it appears in Moonlight.";
-        else if (address.Length == 0) error = "Enter the PC's Tailscale address.";
-        else if (apps.Count == 0) error = "Enter at least one app, e.g. Desktop.";
-        if (error != null)
+        var useRelay = UseRelayBox.IsChecked == true;
+        var mac = MacBox.Text.Trim();
+        var wake = new WakeConfig
         {
-            ErrorText.Text = error;
+            Mac = Validation.IsMac(mac) ? Validation.NormalizeMac(mac) : mac,
+            RelayHost = useRelay ? RelayHostBox.Text.Trim() : "",
+            RelayPort = useRelay && int.TryParse(RelayPortBox.Text.Trim(), out var port) ? port : (useRelay ? 0 : 22),
+            RelayUser = useRelay ? RelayUserBox.Text.Trim() : "",
+        };
+        var cfg = new HostConfig
+        {
+            Name = NameBox.Text.Trim(),
+            Address = AddressBox.Text.Trim(),
+            Apps = apps,
+            DefaultApp = apps.FirstOrDefault() ?? "",
+            Preset = PresetBox.SelectedItem as string ?? StreamPresets.Default,
+            Wake = wake,
+        };
+
+        var errors = Validation.ValidateHost(cfg);
+        if (useRelay && string.IsNullOrWhiteSpace(wake.RelayHost)) errors.Add("enter the relay address, or untick the relay option");
+        if (errors.Count > 0)
+        {
+            ErrorText.Text = string.Join("\n", errors.Distinct().Select(x => "• " + char.ToUpper(x[0]) + x[1..]));
             ErrorText.Visibility = Visibility.Visible;
             return;
         }
-
-        Result = new HostConfig
-        {
-            Name = name,
-            Address = address,
-            Apps = apps,
-            DefaultApp = apps[0],
-            WakeCommand = WakeBox.Text.Trim(),
-        };
+        Result = cfg;
         DialogResult = true;
     }
 }

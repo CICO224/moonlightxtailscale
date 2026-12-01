@@ -14,9 +14,11 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>Moonlight x Tailscale</Product>
     <AssemblyTitle>Moonlight x Tailscale</AssemblyTitle>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <!-- WPF Fluent (Windows 11) theme is marked experimental -->
-    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- Lower memory: no background GC thread/heaps, and favour a compact heap over speed. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
@@ -30,6 +32,7 @@
 
   <ItemGroup>
     <Resource Include="app.ico" />
+    <InternalsVisibleTo Include="MoonlightTailscale.Tests" />
   </ItemGroup>
 
 </Project>

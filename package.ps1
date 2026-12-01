@@ -16,9 +16,10 @@ $artifacts = Join-Path $PSScriptRoot 'artifacts'
 $stage = Join-Path $artifacts "MoonlightTailscale-$Arch"
 $zip = "$stage.zip"
 
-Remove-Item -Recurse -Force $stage, $zip -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $stage, $zip, "$zip.sha256" -ErrorAction SilentlyContinue
+# Native runtime DLLs ship next to the exe instead of being unpacked into %TEMP% at runtime.
 & $dotnet publish $proj -c Release -r "win-$Arch" --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:EnableCompressionInSingleFile=true `
     -p:DebugType=none -p:Version=$Version -o $stage --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 
@@ -30,5 +31,8 @@ if errorlevel 1 pause
 '@
 
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -Path "$zip.sha256" -Encoding ascii -Value "$hash  $(Split-Path $zip -Leaf)"
 $mb = [math]::Round((Get-Item $zip).Length / 1MB, 1)
 Write-Host "Created $zip ($mb MB)" -ForegroundColor Green
+Write-Host "SHA-256 $hash"

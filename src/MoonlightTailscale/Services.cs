@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -32,26 +35,35 @@ public sealed class TailscaleStatus
         return Peers.FirstOrDefault(p => p.Ips.Contains(address))
             ?? Peers.FirstOrDefault(p =>
                 string.Equals(p.HostName, address, StringComparison.OrdinalIgnoreCase) ||
-                p.DnsName.TrimEnd('.').StartsWith(address, StringComparison.OrdinalIgnoreCase));
+                p.DnsName.TrimEnd('.').StartsWith(address.TrimEnd('.'), StringComparison.OrdinalIgnoreCase));
     }
 }
 
-public sealed record ProcResult(int ExitCode, string Output);
+public sealed record ProcResult(int ExitCode, string StdOut, string StdErr)
+{
+    public string Output => (StdOut + StdErr).Trim();
+}
 
 public static class Proc
 {
-    public static async Task<ProcResult> RunAsync(string file, string args, int timeoutMs = 20000)
+    /// <summary>Runs a program directly (no shell) with each argument passed as-is, capturing output.</summary>
+    public static async Task<ProcResult> RunAsync(string file, IEnumerable<string> args, int timeoutMs = 20000)
     {
-        var psi = new ProcessStartInfo(file, args)
+        var psi = new ProcessStartInfo(file)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = true,
             StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
         };
+        foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = new Process { StartInfo = psi };
-        p.Start();
+        try { p.Start(); }
+        catch (Exception ex) { return new ProcResult(-2, "", ex.Message); }
+        p.StandardInput.Close();
         var outTask = p.StandardOutput.ReadToEndAsync();
         var errTask = p.StandardError.ReadToEndAsync();
         using var cts = new CancellationTokenSource(timeoutMs);
@@ -59,9 +71,23 @@ public static class Proc
         catch (OperationCanceledException)
         {
             try { p.Kill(true); } catch { }
-            return new ProcResult(-1, "Timed out");
+            return new ProcResult(-1, "", "Timed out");
         }
-        return new ProcResult(p.ExitCode, (await outTask) + (await errTask));
+        return new ProcResult(p.ExitCode, await outTask, await errTask);
+    }
+
+    /// <summary>Runs a console program in its own visible console window (e.g. so ssh can ask for a password).</summary>
+    public static async Task<int> RunInConsoleAsync(string file, IEnumerable<string> args, int timeoutMs = 180000)
+    {
+        var psi = new ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = false };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = new Process { StartInfo = psi };
+        try { p.Start(); }
+        catch { return -2; }
+        using var cts = new CancellationTokenSource(timeoutMs);
+        try { await p.WaitForExitAsync(cts.Token); }
+        catch (OperationCanceledException) { try { p.Kill(true); } catch { } return -1; }
+        return p.ExitCode;
     }
 }
 
@@ -69,7 +95,7 @@ public static class Net
 {
     public static async Task<bool> TcpOpenAsync(string host, int port, int timeoutMs)
     {
-        if (string.IsNullOrWhiteSpace(host)) return false;
+        if (!Validation.IsHost(host)) return false;
         using var client = new TcpClient();
         using var cts = new CancellationTokenSource(timeoutMs);
         try
@@ -96,24 +122,25 @@ public static class Tailscale
     {
         var exe = ExePath;
         if (exe == null) return new TailscaleStatus { Installed = false, BackendState = "NotInstalled" };
+        var r = await Proc.RunAsync(exe, new[] { "status", "--json" }, 8000);
+        return ParseStatus(r.StdOut);
+    }
+
+    /// <summary>Parses <c>tailscale status --json</c>. Never throws.</summary>
+    public static TailscaleStatus ParseStatus(string json)
+    {
         try
         {
-            var r = await Proc.RunAsync(exe, "status --json", 8000);
-            var start = r.Output.IndexOf('{');
+            var start = json.IndexOf('{');
             if (start < 0) return new TailscaleStatus { Installed = true, BackendState = "NotRunning" };
-            using var doc = JsonDocument.Parse(r.Output[start..]);
+            using var doc = JsonDocument.Parse(json[start..]);
             var root = doc.RootElement;
-            string Str(JsonElement e, string name) =>
+            static string Str(JsonElement e, string name) =>
                 e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
-            List<string> Ips(JsonElement e) =>
+            static List<string> Ips(JsonElement e) =>
                 e.TryGetProperty("TailscaleIPs", out var v) && v.ValueKind == JsonValueKind.Array
                     ? v.EnumerateArray().Select(x => x.GetString() ?? "").ToList() : new();
 
-            var status = new TailscaleStatus
-            {
-                Installed = true,
-                BackendState = Str(root, "BackendState"),
-            };
             string selfName = "", selfIp = "";
             if (root.TryGetProperty("Self", out var self) && self.ValueKind == JsonValueKind.Object)
             {
@@ -134,7 +161,7 @@ public static class Tailscale
             }
             return new TailscaleStatus
             {
-                Installed = true, BackendState = status.BackendState,
+                Installed = true, BackendState = Str(root, "BackendState"),
                 SelfName = selfName, SelfIp = selfIp, Peers = peers,
             };
         }
@@ -145,11 +172,12 @@ public static class Tailscale
     }
 
     public static Task<ProcResult> UpAsync() =>
-        ExePath is { } exe ? Proc.RunAsync(exe, "up", 30000) : Task.FromResult(new ProcResult(-1, "Not installed"));
+        ExePath is { } exe ? Proc.RunAsync(exe, new[] { "up" }, 30000) : Task.FromResult(new ProcResult(-1, "", "Not installed"));
 
     public static Task<ProcResult> PingAsync(string address) =>
-        ExePath is { } exe ? Proc.RunAsync(exe, $"ping -c 3 --timeout 3s {address}", 25000)
-                           : Task.FromResult(new ProcResult(-1, "Tailscale not installed"));
+        ExePath is { } exe && Validation.IsHost(address)
+            ? Proc.RunAsync(exe, new[] { "ping", "-c", "3", "--timeout", "3s", address }, 25000)
+            : Task.FromResult(new ProcResult(-1, "", "Tailscale not installed or invalid address"));
 
     public static void OpenGui()
     {
@@ -162,19 +190,45 @@ public static class Moonlight
 {
     public const int SunshinePort = 47989;
 
+    /// <summary>Command-line options for a quality preset (Moonlight 5+). Default adds nothing.</summary>
+    public static List<string> PresetArgs(string preset, (int Width, int Height, int Hz)? screen = null) => preset switch
+    {
+        StreamPresets.BatterySaver => new() { "--720", "--fps", "30", "--bitrate", "5000" },
+        StreamPresets.Balanced => new() { "--1080", "--fps", "60", "--bitrate", "20000" },
+        StreamPresets.MaxQuality => MaxQualityArgs(screen ?? Display.Primary()),
+        _ => new(),
+    };
+
+    private static List<string> MaxQualityArgs((int Width, int Height, int Hz) s)
+    {
+        var args = new List<string> { "--bitrate", "80000" };
+        if (s.Width >= 640 && s.Height >= 480) args.InsertRange(0, new[] { "--resolution", $"{s.Width}x{s.Height}" });
+        if (s.Hz >= 30) args.InsertRange(args.Count - 2, new[] { "--fps", Math.Min(s.Hz, 240).ToString() });
+        return args;
+    }
+
+    public static List<string> StreamArgs(HostConfig host, string app, (int, int, int)? screen = null)
+    {
+        if (!Validation.IsDisplayName(host.Name) || !Validation.IsDisplayName(app, 100))
+            throw new ArgumentException("Invalid PC or app name");
+        var args = PresetArgs(host.Preset, screen);
+        args.Add("stream");
+        args.Add(host.Name);
+        args.Add(app);
+        return args;
+    }
+
     public static void Stream(AppConfig cfg, HostConfig host, string app)
     {
         var psi = new ProcessStartInfo(cfg.MoonlightPath) { UseShellExecute = false };
-        psi.ArgumentList.Add("stream");
-        psi.ArgumentList.Add(host.Name);
-        psi.ArgumentList.Add(app);
+        foreach (var a in StreamArgs(host, app)) psi.ArgumentList.Add(a);
         Process.Start(psi);
     }
 
     public static void Open(AppConfig cfg) =>
         Process.Start(new ProcessStartInfo(cfg.MoonlightPath) { UseShellExecute = true });
 
-    /// <summary>Hosts already paired in Moonlight (name, address) read from its registry settings.</summary>
+    /// <summary>Hosts paired in Moonlight (name, address), read from its registry settings. Only names and addresses are read.</summary>
     public static List<(string Name, string Address)> PairedHosts()
     {
         var list = new List<(string, string)>();
@@ -187,7 +241,7 @@ public static class Moonlight
                 using var h = key.OpenSubKey(sub);
                 var name = h?.GetValue("hostname") as string;
                 if (string.IsNullOrWhiteSpace(name)) continue;
-                var addr = (h!.GetValue("manualaddress") as string);
+                var addr = h!.GetValue("manualaddress") as string;
                 if (string.IsNullOrWhiteSpace(addr)) addr = h.GetValue("localaddress") as string;
                 list.Add((name!, addr ?? ""));
             }
@@ -212,7 +266,7 @@ public static class Moonlight
                 foreach (var a in appsKey.GetSubKeyNames())
                 {
                     using var ak = appsKey.OpenSubKey(a);
-                    if (ak?.GetValue("name") is string n && !string.IsNullOrWhiteSpace(n)) apps.Add(n);
+                    if (ak?.GetValue("name") is string n && Validation.IsDisplayName(n, 100)) apps.Add(n);
                 }
                 break;
             }
@@ -222,81 +276,291 @@ public static class Moonlight
     }
 }
 
-public static class Wake
+/// <summary>Primary screen resolution and refresh rate (for the Max quality preset).</summary>
+public static class Display
 {
-    /// <summary>"ssh [opts] user@host" prefix of an ssh wake command, or null.</summary>
-    public static string? SshTarget(string? cmd)
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DEVMODE
     {
-        if (string.IsNullOrWhiteSpace(cmd)) return null;
-        var m = Regex.Match(cmd, @"^\s*(ssh\s+(?:.*?\s)?[^\s@]+@\S+)");
-        return m.Success ? m.Groups[1].Value : null;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+        public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
     }
 
-    public static string? RelayIp(string? cmd)
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplaySettings(string? deviceName, int modeNum, ref DEVMODE devMode);
+
+    public static (int Width, int Height, int Hz) Primary()
     {
-        if (string.IsNullOrWhiteSpace(cmd)) return null;
-        var m = Regex.Match(cmd, @"@(\d{1,3}(?:\.\d{1,3}){3})");
-        return m.Success ? m.Groups[1].Value : null;
+        var dm = new DEVMODE { dmDeviceName = "", dmFormName = "" };
+        dm.dmSize = (short)Marshal.SizeOf<DEVMODE>();
+        return EnumDisplaySettings(null, -1, ref dm) ? (dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency) : (0, 0, 0);
+    }
+}
+
+/// <summary>Wake-on-LAN magic packets sent straight from this PC (works when you're on the same network).</summary>
+public static class MagicPacket
+{
+    /// <summary>6 × 0xFF followed by the MAC 16 times (102 bytes).</summary>
+    public static byte[] Build(string mac)
+    {
+        var m = Validation.MacBytes(mac);
+        var packet = new byte[6 + 16 * 6];
+        for (int i = 0; i < 6; i++) packet[i] = 0xFF;
+        for (int i = 0; i < 16; i++) Buffer.BlockCopy(m, 0, packet, 6 + i * 6, 6);
+        return packet;
     }
 
-    public static bool IsSsh(string? cmd) => cmd != null && Regex.IsMatch(cmd, @"^\s*ssh\s");
-
-    /// <summary>Runs an ssh wake command silently using key auth. Returns false if it needs a password or fails.</summary>
-    public static async Task<ProcResult> TrySilentAsync(string cmd)
+    /// <summary>Broadcasts on every active IPv4 LAN (skipping Tailscale), ports 9 and 7. Returns how many sends succeeded.</summary>
+    public static async Task<int> SendAsync(string mac)
     {
-        var rest = Regex.Replace(cmd, @"^\s*ssh\s+", "");
-        return await Proc.RunAsync("ssh.exe",
-            "-o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new " + rest, 20000);
+        if (!Validation.IsMac(mac)) return 0;
+        var packet = Build(mac);
+        var targets = new HashSet<IPAddress> { IPAddress.Broadcast };
+        foreach (var (_, broadcast) in HomeNetwork.LocalSubnets()) targets.Add(broadcast);
+
+        var sent = 0;
+        using var udp = new UdpClient { EnableBroadcast = true };
+        foreach (var t in targets)
+            foreach (var port in new[] { 9, 7 })
+            {
+                try { await udp.SendAsync(packet, packet.Length, new IPEndPoint(t, port)); sent++; } catch { }
+            }
+        return sent;
+    }
+}
+
+/// <summary>Works out whether this PC is on the same LAN as a target, so the relay can be skipped at home.</summary>
+public static class HomeNetwork
+{
+    /// <summary>(address, directed broadcast) of each active IPv4 LAN interface, excluding Tailscale (100.64.0.0/10).</summary>
+    public static List<(UnicastIPAddressInformation Addr, IPAddress Broadcast)> LocalSubnets()
+    {
+        var list = new List<(UnicastIPAddressInformation, IPAddress)>();
+        try
+        {
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up || nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                if (nic.Description.Contains("Tailscale", StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var a in nic.GetIPProperties().UnicastAddresses)
+                {
+                    if (a.Address.AddressFamily != AddressFamily.InterNetwork || IsCgnat(a.Address)) continue;
+                    if (a.IPv4Mask == null || a.IPv4Mask.Equals(IPAddress.Any)) continue;
+                    list.Add((a, Broadcast(a.Address, a.IPv4Mask)));
+                }
+            }
+        }
+        catch { }
+        return list;
     }
 
-    /// <summary>Opens a Windows PowerShell window running the wake command (so a password can be typed).</summary>
-    public static void RunVisible(HostConfig host)
+    public static bool IsCgnat(IPAddress ip)
     {
-        var shown = host.WakeCommand.Replace("'", "''");
-        var script = $@"$Host.UI.RawUI.WindowTitle = 'Wake {host.Name.Replace("'", "''")}'
-Write-Host 'Waking {host.Name.Replace("'", "''")} through the Wake-on-LAN relay...' -ForegroundColor Cyan
-Write-Host '> {shown}' -ForegroundColor DarkGray
-Write-Host ''
-{host.WakeCommand}
-if ($LASTEXITCODE -eq 0) {{
-    Write-Host ''
-    Write-Host 'Magic packet sent. Moonlight x Tailscale will connect when the PC is up. Closing in 4s...' -ForegroundColor Green
-    Start-Sleep 4
-}} else {{
-    Write-Host ''
-    Write-Host ""Wake command failed (exit code $LASTEXITCODE)."" -ForegroundColor Red
-    Read-Host 'Press Enter to close'
-}}";
-        StartPowerShell(script);
+        var b = ip.GetAddressBytes();
+        return b[0] == 100 && (b[1] & 0xC0) == 64;
     }
 
-    public static void SetupSshKey(HostConfig host)
+    public static bool IsPrivate(IPAddress ip)
     {
-        var target = SshTarget(host.WakeCommand) ?? throw new InvalidOperationException("Not an ssh command");
-        var script = $@"$Host.UI.RawUI.WindowTitle = 'Set up passwordless wake'
-$key = Join-Path $env:USERPROFILE '.ssh\id_ed25519'
-if (-not (Test-Path $key)) {{
-    New-Item -ItemType Directory -Force (Split-Path $key) | Out-Null
-    Write-Host 'Creating SSH key...' -ForegroundColor Cyan
-    ssh-keygen -t ed25519 -N '""""' -f $key
-}}
-Write-Host 'Copying your public key to the relay. Enter the relay password once:' -ForegroundColor Cyan
-Get-Content ""$key.pub"" | {target} ""mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys""
-if ($LASTEXITCODE -eq 0) {{
-    Write-Host ''
-    Write-Host 'Done. Wake PC will now run silently without a password.' -ForegroundColor Green
-}} else {{
-    Write-Host 'Failed to copy the key.' -ForegroundColor Red
-}}
-Read-Host 'Press Enter to close'";
-        StartPowerShell(script);
+        var b = ip.GetAddressBytes();
+        return ip.AddressFamily == AddressFamily.InterNetwork &&
+               (b[0] == 10 || (b[0] == 172 && (b[1] & 0xF0) == 16) || (b[0] == 192 && b[1] == 168));
     }
 
-    private static void StartPowerShell(string script)
+    public static IPAddress Broadcast(IPAddress addr, IPAddress mask)
     {
-        var enc = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-        Process.Start(new ProcessStartInfo("powershell.exe",
-            $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {enc}") { UseShellExecute = true });
+        var a = addr.GetAddressBytes();
+        var m = mask.GetAddressBytes();
+        var b = new byte[4];
+        for (int i = 0; i < 4; i++) b[i] = (byte)(a[i] | ~m[i]);
+        return new IPAddress(b);
+    }
+
+    public static bool SameSubnet(IPAddress a, IPAddress b, IPAddress mask)
+    {
+        var x = a.GetAddressBytes(); var y = b.GetAddressBytes(); var m = mask.GetAddressBytes();
+        for (int i = 0; i < 4; i++) if ((x[i] & m[i]) != (y[i] & m[i])) return false;
+        return true;
+    }
+
+    /// <summary>"192.168.1.20:41641" → 192.168.1.20 if it's a private LAN address, else null.</summary>
+    public static string? LanIpFromCurAddr(string? curAddr)
+    {
+        if (string.IsNullOrWhiteSpace(curAddr)) return null;
+        var host = curAddr.StartsWith('[') ? null : curAddr.Split(':')[0];
+        return host != null && IPAddress.TryParse(host, out var ip) && IsPrivate(ip) ? ip.ToString() : null;
+    }
+
+    /// <summary>True when one of this PC's LAN interfaces is on the same subnet as <paramref name="lanAddress"/>.</summary>
+    public static bool IsOnSameLan(string? lanAddress) =>
+        IPAddress.TryParse(lanAddress, out var target) &&
+        LocalSubnets().Any(s => SameSubnet(s.Addr.Address, target, s.Addr.IPv4Mask));
+}
+
+public enum WakeOutcome { Sent, NeedsPassword, AuthFailed, Unreachable, Error }
+
+public sealed record WakeResult(WakeOutcome Outcome, string Detail)
+{
+    public bool Ok => Outcome == WakeOutcome.Sent;
+}
+
+/// <summary>
+/// Sends <c>wakeonlan &lt;MAC&gt;</c> to the relay over ssh with a dedicated key and hardened options.
+/// The command is built from validated fields; nothing from config is run as text.
+/// </summary>
+public static class WakeClient
+{
+    public static string KeyPath => Path.Combine(ConfigStore.LocalFolder, "keys", "wake_ed25519");
+    public static string PublicKeyPath => KeyPath + ".pub";
+    public static string KnownHostsPath => Path.Combine(ConfigStore.LocalFolder, "known_hosts");
+    public static bool HasKey => File.Exists(KeyPath) && File.Exists(PublicKeyPath);
+
+    private static string Exe(string name) =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "OpenSSH", name) is var p && File.Exists(p) ? p : name;
+
+    public static string RemoteWakeCommand(string mac) => "wakeonlan " + Validation.NormalizeMac(mac);
+
+    /// <summary>ssh arguments. <paramref name="interactive"/> allows a password prompt (used until the key is set up).</summary>
+    public static List<string> BuildArgs(WakeConfig w, string remoteCommand, bool interactive, string keyPath, string knownHostsPath, bool useKey)
+    {
+        var errors = Validation.ValidateWake(w);
+        if (!w.HasRelay) errors.Add("no relay configured");
+        if (errors.Count > 0) throw new ArgumentException(string.Join("; ", errors));
+
+        var args = new List<string> { "-F", "none" };                 // ignore ~/.ssh/config (no ProxyCommand etc.)
+        if (useKey) args.AddRange(new[] { "-i", keyPath });
+        args.AddRange(new[]
+        {
+            "-o", "IdentitiesOnly=yes",                                // never offer other keys (e.g. a work key)
+            "-o", "IdentityAgent=none",
+            "-o", "BatchMode=" + (interactive ? "no" : "yes"),
+            "-o", "PasswordAuthentication=" + (interactive ? "yes" : "no"),
+            "-o", "KbdInteractiveAuthentication=" + (interactive ? "yes" : "no"),
+            "-o", "ConnectTimeout=8",
+            "-o", "UserKnownHostsFile=" + knownHostsPath,
+            "-o", "GlobalKnownHostsFile=none",
+            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "ClearAllForwardings=yes",
+            "-o", "RequestTTY=no",
+            "-p", w.RelayPort.ToString(),
+            "-l", w.RelayUser,
+            "--", w.RelayHost,
+            remoteCommand,
+        });
+        return args;
+    }
+
+    /// <summary>Silent wake with the dedicated key. Fails with NeedsPassword when the key isn't on the relay yet.</summary>
+    public static async Task<WakeResult> TrySilentAsync(WakeConfig w)
+    {
+        if (!HasKey) return new WakeResult(WakeOutcome.NeedsPassword, "no wake key yet");
+        Directory.CreateDirectory(ConfigStore.LocalFolder);
+        var r = await Proc.RunAsync(Exe("ssh.exe"), BuildArgs(w, RemoteWakeCommand(w.Mac), false, KeyPath, KnownHostsPath, true), 25000);
+        return Classify(r);
+    }
+
+    public static WakeResult Classify(ProcResult r)
+    {
+        var text = r.Output;
+        if (r.ExitCode == 0) return new WakeResult(WakeOutcome.Sent, text);
+        if (r.ExitCode == 255 && text.Contains("Permission denied", StringComparison.OrdinalIgnoreCase))
+            return new WakeResult(WakeOutcome.NeedsPassword, text);
+        if (r.ExitCode == 255 && (text.Contains("Host key verification failed", StringComparison.OrdinalIgnoreCase)
+                                  || text.Contains("IDENTIFICATION HAS CHANGED", StringComparison.OrdinalIgnoreCase)))
+            return new WakeResult(WakeOutcome.AuthFailed, text);
+        if (r.ExitCode is 255 or -1) return new WakeResult(WakeOutcome.Unreachable, text);
+        return new WakeResult(WakeOutcome.Error, string.IsNullOrEmpty(text) ? $"exit code {r.ExitCode}" : text);
+    }
+
+    /// <summary>Wake in a visible ssh window so the relay password can be typed (the old behaviour, without PowerShell).</summary>
+    public static async Task<bool> RunWithPasswordAsync(WakeConfig w)
+    {
+        Directory.CreateDirectory(ConfigStore.LocalFolder);
+        var code = await Proc.RunInConsoleAsync(Exe("ssh.exe"), BuildArgs(w, RemoteWakeCommand(w.Mac), true, KeyPath, KnownHostsPath, HasKey));
+        return code == 0;
+    }
+
+    public static async Task<ProcResult> CreateKeyAsync()
+    {
+        if (HasKey) return new ProcResult(0, "exists", "");
+        Directory.CreateDirectory(Path.GetDirectoryName(KeyPath)!);
+        var comment = $"mxt-wake {Sanitize(Environment.UserName)}@{Sanitize(Environment.MachineName)}";
+        return await Proc.RunAsync(Exe("ssh-keygen.exe"), new[] { "-q", "-t", "ed25519", "-N", "", "-C", comment, "-f", KeyPath }, 15000);
+    }
+
+    private static string Sanitize(string s) => new(s.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.').ToArray());
+
+    /// <summary>
+    /// authorized_keys line for the relay. With one PC the key is pinned to <c>wakeonlan &lt;MAC&gt;</c>;
+    /// with several PCs on the same relay it is restricted (no shell PTY, no forwarding) but not pinned.
+    /// </summary>
+    public static string AccessLine(IReadOnlyCollection<string> macs, string publicKey)
+    {
+        var key = publicKey.Trim();
+        if (key.Contains('\'') || key.Contains('"') || key.Contains('\n')) throw new ArgumentException("unexpected public key format");
+        var distinct = macs.Where(Validation.IsMac).Select(Validation.NormalizeMac).Distinct().ToList();
+        return distinct.Count == 1
+            ? $"restrict,command=\"{RemoteWakeCommand(distinct[0])}\" {key}"
+            : $"restrict {key}";
+    }
+
+    /// <summary>Creates the key if needed, then adds it to the relay (asks for the relay password once, in a console window).</summary>
+    public static async Task<bool> InstallKeyOnRelayAsync(WakeConfig relay, IReadOnlyCollection<string> macs)
+    {
+        if (!HasKey && (await CreateKeyAsync()).ExitCode != 0) return false;
+        var line = AccessLine(macs, File.ReadAllText(PublicKeyPath));
+        // Runs on the relay. 'line' only contains base64, a sanitised comment and validated MACs, so it is safe inside '...'.
+        var remote = "umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && " +
+                     $"(grep -qxF '{line}' ~/.ssh/authorized_keys || printf '%s\\n' '{line}' >> ~/.ssh/authorized_keys) && echo 'Wake key added.'";
+        Directory.CreateDirectory(ConfigStore.LocalFolder);
+        var code = await Proc.RunInConsoleAsync(Exe("ssh.exe"), BuildArgs(relay, remote, true, KeyPath, KnownHostsPath, false));
+        return code == 0;
+    }
+}
+
+/// <summary>Checks GitHub for a newer release of this app.</summary>
+public static class Updates
+{
+    public const string Repo = "CICO224/moonlightxtailscale";
+    public static string ReleasesUrl => $"https://github.com/{Repo}/releases/latest";
+
+    public static Version Current => typeof(Updates).Assembly.GetName().Version ?? new Version(1, 0, 0);
+
+    public sealed record Release(Version Version, string Tag, string Url);
+
+    public static Version? ParseTag(string? tag)
+    {
+        if (string.IsNullOrWhiteSpace(tag)) return null;
+        var t = tag.Trim().TrimStart('v', 'V');
+        var dash = t.IndexOfAny(new[] { '-', '+' });
+        if (dash >= 0) t = t[..dash];
+        return Version.TryParse(t, out var v) ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0)) : null;
+    }
+
+    public static bool IsNewer(Version latest, Version current) =>
+        latest > new Version(current.Major, current.Minor, Math.Max(current.Build, 0));
+
+    /// <summary>Latest release, or null on any error (offline, rate-limited, no releases).</summary>
+    public static async Task<Release?> GetLatestAsync()
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("MoonlightTailscale-update-check");
+            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+            using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest"));
+            var tag = doc.RootElement.GetProperty("tag_name").GetString();
+            var url = doc.RootElement.TryGetProperty("html_url", out var u) ? u.GetString() : null;
+            var v = ParseTag(tag);
+            return v == null ? null : new Release(v, tag!, url ?? ReleasesUrl);
+        }
+        catch { return null; }
     }
 }
 

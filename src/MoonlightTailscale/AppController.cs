@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -30,12 +29,14 @@ public sealed class AppController
     public ObservableCollection<HostViewModel> Hosts { get; } = new();
     public string LastMessage { get; private set; } = "Ready";
     public DateTime TaskbarSettleUntil { get; private set; } = DateTime.MinValue;
+    public Updates.Release? AvailableUpdate { get; private set; }
 
     /// <summary>True while the main window is open: poll at the normal rate.</summary>
     public bool WindowOpen { get; set; }
 
     public event Action? StatusChanged;
     public event Action<string>? Message;
+    public event Action? HostsChanged;
 
     public AppController()
     {
@@ -54,6 +55,7 @@ public sealed class AppController
             if ((DateTime.Now - _lastRefresh).TotalSeconds >= every) await RefreshAsync();
         };
         _timer.Start();
+        _ = CheckForUpdatesAsync(onlyIfDue: true);
     }
 
     public void Stop() => _timer.Stop();
@@ -72,6 +74,9 @@ public sealed class AppController
 
     private static Window? Owner => App.Current.MainWindowIfOpen;
 
+    public HostViewModel? FindHost(string name) =>
+        Hosts.FirstOrDefault(h => string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase));
+
     // ------------------------------------------------------------------ status
 
     public async Task RefreshAsync()
@@ -86,13 +91,28 @@ public sealed class AppController
             var portTasks = hosts.Select(h => Net.TcpOpenAsync(h.Address, Moonlight.SunshinePort, 1500)).ToList();
             Tailscale = await tsTask;
             var ports = await Task.WhenAll(portTasks);
+            var learned = false;
             for (int i = 0; i < hosts.Count; i++)
-                if (Hosts.Contains(hosts[i])) hosts[i].Update(Tailscale, ports[i]);
+            {
+                if (!Hosts.Contains(hosts[i])) continue;
+                hosts[i].Update(Tailscale, ports[i]);
+                learned |= LearnLanAddress(hosts[i]);
+            }
+            if (learned) SaveConfig();
             ProcessPending();
             UpdateTrayTooltip();
             StatusChanged?.Invoke();
         }
         finally { _refreshing = false; }
+    }
+
+    /// <summary>When Tailscale connects to the PC directly over a LAN, remember that address (used to detect "at home").</summary>
+    private static bool LearnLanAddress(HostViewModel h)
+    {
+        var lan = HomeNetwork.LanIpFromCurAddr(h.Peer?.CurAddr);
+        if (lan == null || lan == h.Config.LanAddress) return false;
+        h.Config.LanAddress = lan;
+        return true;
     }
 
     private void UpdateTrayTooltip()
@@ -130,20 +150,30 @@ public sealed class AppController
                 h.Pending = null;
                 h.Update(Tailscale, false);
                 Log($"{h.Name} didn't come online within {Config.WakeTimeoutSeconds}s");
-                App.Current.Notify(h.Name, "The PC didn't wake up. Check Wake-on-LAN and the relay phone.");
+                App.Current.Notify(h.Name, "The PC didn't wake up. Check Wake-on-LAN and the relay.");
             }
         }
     }
 
     // ------------------------------------------------------------------ actions
 
+    /// <summary>Handles "--wake &lt;PC&gt;" from the jump list / command line.</summary>
+    public void HandleCommand(string[] args)
+    {
+        var i = Array.FindIndex(args, a => a.Equals("--wake", StringComparison.OrdinalIgnoreCase));
+        if (i < 0 || i + 1 >= args.Length) return;
+        var h = FindHost(args[i + 1]);
+        if (h == null) { Log($"No PC named {args[i + 1]}"); return; }
+        PrimaryAction(h);
+    }
+
     public void PrimaryAction(HostViewModel h)
     {
         if (Tailscale != null && !Tailscale.Connected)
         {
             var r = Ask("Tailscale isn't connected, so your PC can't be reached.\n\nConnect Tailscale now?",
-                MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (r == MessageBoxResult.Yes) _ = ConnectTailscaleAsync();
+                MessageDialogButtons.YesNo, MessageDialogIcon.Question);
+            if (r) _ = ConnectTailscaleAsync();
             return;
         }
         if (h.Pending != null) return;
@@ -156,54 +186,116 @@ public sealed class AppController
         if (!File.Exists(Config.MoonlightPath))
         {
             Ask($"Moonlight wasn't found at:\n{Config.MoonlightPath}\n\nUse Settings › Moonlight › Browse to locate it.",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageDialogButtons.Ok, MessageDialogIcon.Error);
             return;
         }
         try
         {
             Moonlight.Stream(Config, h.Config, app);
-            Log($"Streaming {app} from {h.Name}");
+            var preset = h.Config.Preset == StreamPresets.Default ? "" : $" ({h.Config.Preset})";
+            Log($"Streaming {app} from {h.Name}{preset}");
         }
         catch (Exception ex) { Log($"Couldn't start Moonlight: {ex.Message}"); }
     }
 
+    /// <summary>
+    /// Sends a local Wake-on-LAN broadcast, then (unless we're on the PC's LAN) asks the relay over ssh.
+    /// Falls back to a password prompt if this device's wake key isn't on the relay yet.
+    /// </summary>
     public async Task WakeAsync(HostViewModel h, bool stream, string app)
     {
-        var cmd = h.Config.WakeCommand;
-        if (string.IsNullOrWhiteSpace(cmd))
+        var w = h.Config.Wake;
+        if (!w.IsConfigured)
         {
-            Ask($"{h.Name} has no wake command. Edit the PC to add one.", MessageBoxButton.OK, MessageBoxImage.Information);
+            Ask($"Wake isn't set up for {h.Name} yet.\n\nRight-click it › Edit PC and add its MAC address (and the relay, to wake it from away).",
+                MessageDialogButtons.Ok, MessageDialogIcon.Information);
             return;
         }
         h.Pending = new PendingWake { StreamWhenReady = stream, App = app };
         h.Update(Tailscale, h.SunshineUp);
-        Log($"Waking {h.Name}…");
         StatusChanged?.Invoke();
 
-        if (Wake.IsSsh(cmd))
+        var local = await MagicPacket.SendAsync(w.Mac);
+        var atHome = HomeNetwork.IsOnSameLan(h.Config.LanAddress);
+        if (atHome || !w.HasRelay)
         {
-            var r = await Wake.TrySilentAsync(cmd);
-            if (r.ExitCode == 0)
-            {
+            Log(local > 0
+                ? $"Wake signal sent to {h.Name} on your local network. Waiting for it…"
+                : $"Couldn't send a wake signal on this network.");
+            if (local == 0) CancelPending(h);
+            return;
+        }
+
+        Log($"Waking {h.Name} through {w.RelayHost}…");
+        var r = await WakeClient.TrySilentAsync(w);
+        switch (r.Outcome)
+        {
+            case WakeOutcome.Sent:
                 Log($"Wake signal sent to {h.Name}. Waiting for it to come online…");
                 return;
-            }
-            Log($"Opening PowerShell to send the wake signal for {h.Name} (password needed)");
+            case WakeOutcome.NeedsPassword:
+                Log("Enter the relay password in the window. (Set up passwordless wake to stop this.)");
+                if (await WakeClient.RunWithPasswordAsync(w))
+                {
+                    Log($"Wake signal sent to {h.Name}. Waiting for it to come online…");
+                    return;
+                }
+                Fail(h, "The relay didn't accept the password, or the wake command failed.");
+                return;
+            case WakeOutcome.AuthFailed:
+                Fail(h, "The relay's identity changed since last time, so the app refused to connect.\n\n" +
+                        "If you reinstalled Termux or replaced the relay, delete the known_hosts file in " +
+                        $"{ConfigStore.LocalFolder} and try again.");
+                return;
+            case WakeOutcome.Unreachable:
+                Fail(h, $"Couldn't reach the relay ({w.RelayHost}). Is it on and connected to Tailscale?");
+                return;
+            default:
+                Fail(h, "Wake failed: " + r.Detail);
+                return;
         }
-        try { Wake.RunVisible(h.Config); }
-        catch (Exception ex)
-        {
-            h.Pending = null;
-            h.Update(Tailscale, h.SunshineUp);
-            Log($"Wake failed: {ex.Message}");
-        }
+    }
+
+    private void Fail(HostViewModel h, string message)
+    {
+        CancelPending(h);
+        Log($"Couldn't wake {h.Name}");
+        Ask($"Couldn't wake {h.Name}.\n\n{message}", MessageDialogButtons.Ok, MessageDialogIcon.Warning);
+    }
+
+    private void CancelPending(HostViewModel h)
+    {
+        h.Pending = null;
+        h.Update(Tailscale, h.SunshineUp);
+        StatusChanged?.Invoke();
     }
 
     public void CancelWake(HostViewModel h)
     {
-        h.Pending = null;
-        h.Update(Tailscale, h.SunshineUp);
+        CancelPending(h);
         Log($"Stopped waiting for {h.Name}");
+    }
+
+    /// <summary>Adds this device's wake key to the PC's relay (one password prompt), pinned to that PC's MAC where possible.</summary>
+    public async Task SetupPasswordlessAsync(HostViewModel h)
+    {
+        var w = h.Config.Wake;
+        if (!w.HasRelay || !w.IsConfigured)
+        {
+            Ask("Add the relay and MAC address first (Edit PC).", MessageDialogButtons.Ok, MessageDialogIcon.Information);
+            return;
+        }
+        var macs = Hosts.Where(x => x.Config.Wake.HasRelay && x.Config.Wake.RelayKey == w.RelayKey && x.Config.Wake.IsConfigured)
+                        .Select(x => x.Config.Wake.Mac).ToList();
+        Log("Enter the relay password in the window to add this device's wake key…");
+        var ok = await WakeClient.InstallKeyOnRelayAsync(w, macs);
+        Log(ok ? "Passwordless wake is set up" : "Couldn't add the wake key to the relay");
+        Ask(ok
+            ? (macs.Distinct().Count() == 1
+                ? "Done. Waking now works without a password, and this key can only send the wake signal for this PC."
+                : "Done. Waking now works without a password. (Several PCs share this relay, so the key is restricted but not pinned to one PC.)")
+            : "The key wasn't added. Check the relay password and that the relay is online, then try again.",
+            MessageDialogButtons.Ok, ok ? MessageDialogIcon.Information : MessageDialogIcon.Warning);
     }
 
     public async Task ConnectTailscaleAsync()
@@ -229,14 +321,17 @@ public sealed class AppController
         Hosts.Add(new HostViewModel(cfg));
         SaveConfig();
         Log($"Added {cfg.Name}");
+        HostsChanged?.Invoke();
         _ = RefreshAsync();
     }
 
     public void ReplaceHost(HostViewModel h, HostConfig cfg)
     {
+        cfg.LanAddress = string.IsNullOrEmpty(cfg.LanAddress) ? h.Config.LanAddress : cfg.LanAddress;
         h.Replace(cfg);
         SaveConfig();
         Log($"Saved {cfg.Name}");
+        HostsChanged?.Invoke();
         _ = RefreshAsync();
     }
 
@@ -245,6 +340,7 @@ public sealed class AppController
         Hosts.Remove(h);
         SaveConfig();
         Log($"Removed {h.Name}");
+        HostsChanged?.Invoke();
         StatusChanged?.Invoke();
     }
 
@@ -267,10 +363,27 @@ public sealed class AppController
         }
     }
 
-    private static MessageBoxResult Ask(string text, MessageBoxButton buttons, MessageBoxImage image) =>
-        Owner is { } w
-            ? MessageBox.Show(w, text, "Moonlight x Tailscale", buttons, image)
-            : MessageBox.Show(text, "Moonlight x Tailscale", buttons, image);
+    // ------------------------------------------------------------------ updates
+
+    /// <summary>Checks GitHub for a newer release (at most once a day unless asked).</summary>
+    public async Task<Updates.Release?> CheckForUpdatesAsync(bool onlyIfDue)
+    {
+        if (onlyIfDue && (!Config.CheckForUpdates ||
+                          (Config.LastUpdateCheck is { } last && DateTime.UtcNow - last < TimeSpan.FromHours(24))))
+            return AvailableUpdate;
+        var latest = await Updates.GetLatestAsync();
+        Config.LastUpdateCheck = DateTime.UtcNow;
+        SaveConfig();
+        var newer = latest != null && Updates.IsNewer(latest.Version, Updates.Current) ? latest : null;
+        if (newer != null && AvailableUpdate?.Tag != newer.Tag)
+            App.Current.Notify("Update available", $"Moonlight x Tailscale {newer.Tag} is available.");
+        AvailableUpdate = newer;
+        StatusChanged?.Invoke();
+        return latest;
+    }
+
+    private static bool Ask(string text, MessageDialogButtons buttons, MessageDialogIcon icon) =>
+        MessageDialog.Show(Owner, "Moonlight x Tailscale", text, buttons, icon);
 
     // ------------------------------------------------------------------ memory
 
