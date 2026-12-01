@@ -5,6 +5,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 namespace MoonlightTailscale;
@@ -17,10 +18,16 @@ public partial class App : Application
     private Mutex? _mutex;
     private EventWaitHandle? _showEvent;
     private Forms.NotifyIcon? _tray;
+    private AppController? _controller;
     private MainWindow? _main;
+    private bool _toldAboutTray;
+
     public bool IsExiting { get; private set; }
 
     public static new App Current => (App)Application.Current;
+
+    /// <summary>The main window while it's open; null while the app only lives in the tray.</summary>
+    public Window? MainWindowIfOpen => _main;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -46,13 +53,62 @@ public partial class App : Application
         listener.Start();
 
         AutoStart.Refresh();
-        _main = new MainWindow();
+        _controller = new AppController();
         CreateTray();
 
         var startInTray = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
         if (!startInTray) ShowMain();
-        else _main.StartBackground();
+        else
+        {
+            // First status check, then give back the memory used while starting up.
+            _ = _controller.RefreshAsync().ContinueWith(_ =>
+                Dispatcher.BeginInvoke(AppController.TrimMemory, DispatcherPriority.ApplicationIdle));
+        }
     }
+
+    // ------------------------------------------------------------------ main window
+
+    public void ShowMain()
+    {
+        if (_controller == null || IsExiting) return;
+        if (_main == null)
+        {
+            _main = new MainWindow(_controller);
+            _main.Closed += Main_Closed;
+            _controller.WindowOpen = true;
+        }
+        _main.Show();
+        if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
+        _main.Activate();
+        _main.Topmost = true;
+        _main.Topmost = false;
+        _main.Focus();
+    }
+
+    private void Main_Closed(object? sender, EventArgs e)
+    {
+        if (_main != null) _main.Closed -= Main_Closed;
+        _main = null;
+        if (_controller != null) _controller.WindowOpen = false;
+        if (IsExiting) return;
+
+        if (_controller?.Config.CloseToTray != true)
+        {
+            ExitApp();
+            return;
+        }
+        if (!_toldAboutTray)
+        {
+            _toldAboutTray = true;
+            Notify("Still running", "Moonlight x Tailscale is in the system tray. Right-click the icon to exit.");
+        }
+        // Let WPF finish tearing the window down, then release its memory.
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        t.Tick += (_, _) => { t.Stop(); if (_main == null) AppController.TrimMemory(); };
+        t.Start();
+    }
+
+    // ------------------------------------------------------------------ tray
 
     private void CreateTray()
     {
@@ -93,7 +149,8 @@ public partial class App : Application
 
     private void ShowTrayMenu()
     {
-        if (_main == null) return;
+        if (_controller == null) return;
+        var c = _controller;
         var menu = new ContextMenu();
 
         var open = new MenuItem { Header = "Open Moonlight x Tailscale", FontWeight = FontWeights.SemiBold };
@@ -101,7 +158,7 @@ public partial class App : Application
         menu.Items.Add(open);
         menu.Items.Add(new Separator());
 
-        foreach (var host in _main.Hosts)
+        foreach (var host in c.Hosts)
         {
             var h = host;
             var item = new MenuItem
@@ -111,47 +168,58 @@ public partial class App : Application
                        : $"Wake & stream {h.Name}",
                 IsEnabled = h.State != HostState.Waking,
             };
-            item.Click += (_, _) => _main.PrimaryAction(h);
+            item.Click += (_, _) => c.PrimaryAction(h);
             menu.Items.Add(item);
         }
-        if (_main.Hosts.Count > 0) menu.Items.Add(new Separator());
+        if (c.Hosts.Count > 0) menu.Items.Add(new Separator());
 
         if (TranslucentTb.IsInstalled)
         {
-            var taskbar = new MenuItem { Header = "Transparent taskbar", IsCheckable = true, IsChecked = _main.TaskbarTransparent };
-            taskbar.Click += (_, _) => _main.SetTaskbarTransparent(taskbar.IsChecked);
+            var taskbar = new MenuItem { Header = "Transparent taskbar", IsCheckable = true, IsChecked = TranslucentTb.IsRunning };
+            taskbar.Click += (_, _) => { c.SetTaskbarTransparent(taskbar.IsChecked); _main?.SyncSettings(); };
             menu.Items.Add(taskbar);
         }
 
         var startup = new MenuItem { Header = "Start with Windows", IsCheckable = true, IsChecked = AutoStart.IsEnabled };
-        startup.Click += (_, _) => { AutoStart.Set(startup.IsChecked); _main.SyncSettings(); };
+        startup.Click += (_, _) => { AutoStart.Set(startup.IsChecked); _main?.SyncSettings(); };
         menu.Items.Add(startup);
 
         var exit = new MenuItem { Header = "Exit" };
         exit.Click += (_, _) => ExitApp();
         menu.Items.Add(exit);
 
-        // A foreground window is needed so the menu closes when clicking elsewhere.
-        var handle = new WindowInteropHelper(_main).EnsureHandle();
-        SetForegroundWindow(handle);
+        // The menu needs a foreground window so it closes when you click elsewhere.
+        // Use the main window if it's open, otherwise a tiny invisible window just for the menu.
+        Window? anchor = _main;
+        if (anchor == null)
+        {
+            anchor = new Window
+            {
+                Width = 0, Height = 0, Left = -10000, Top = -10000,
+                WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = true,
+                AllowsTransparency = false, ResizeMode = ResizeMode.NoResize,
+            };
+            anchor.Show();
+            var temp = anchor;
+            menu.Closed += (_, _) => Dispatcher.BeginInvoke(() =>
+            {
+                temp.Close();
+                if (_main == null) AppController.TrimMemory();
+            }, DispatcherPriority.Background);
+        }
+        SetForegroundWindow(new WindowInteropHelper(anchor).EnsureHandle());
+        menu.PlacementTarget = anchor;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
         menu.IsOpen = true;
     }
 
-    public void ShowMain()
-    {
-        if (_main == null) return;
-        _main.Show();
-        if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
-        _main.Activate();
-        _main.Topmost = true;
-        _main.Topmost = false;
-        _main.Focus();
-    }
+    // ------------------------------------------------------------------ exit
 
     public void ExitApp()
     {
+        if (IsExiting) return;
         IsExiting = true;
+        _controller?.Stop();
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
         _main?.Close();
         _showEvent?.Set();
