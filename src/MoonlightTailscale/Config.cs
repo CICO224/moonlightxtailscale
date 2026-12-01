@@ -88,18 +88,6 @@ public static class ConfigStore
         return cfg;
     }
 
-    private static AppConfig CreateDefault() => new()
-    {
-        Hosts = new()
-        {
-            new HostConfig
-            {
-                Name = "MY-PC",
-                Address = "100.64.0.10",
-                Apps = new() { "Desktop", "Steam Big Picture" },
-                DefaultApp = "Desktop",
-                WakeCommand = "ssh -p 8022 user@100.64.0.20 wakeonlan AA-BB-CC-DD-EE-FF",
-            },
-        },
-    };
+    /// <summary>First run: no PCs yet. The user adds theirs with "Add PC".</summary>
+    private static AppConfig CreateDefault() => new();
 }
