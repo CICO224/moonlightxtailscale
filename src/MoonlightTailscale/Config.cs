@@ -27,6 +27,8 @@ public sealed class AppConfig
     public int RefreshSeconds { get; set; } = 5;
     public int WakeTimeoutSeconds { get; set; } = 180;
     public bool CloseToTray { get; set; } = true;
+    /// <summary>null = leave TranslucentTB alone; true/false = keep it running / stopped.</summary>
+    public bool? TransparentTaskbar { get; set; }
     public List<HostConfig> Hosts { get; set; } = new();
 }
 

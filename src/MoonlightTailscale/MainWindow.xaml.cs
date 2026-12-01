@@ -31,6 +31,8 @@ public partial class MainWindow : Window
         foreach (var h in _cfg.Hosts) Hosts.Add(new HostViewModel(h));
         HostList.ItemsSource = Hosts;
         UpdateEmptyState();
+        try { TranslucentTb.ApplyPreference(_cfg.TransparentTaskbar); } catch { }
+        if (_cfg.TransparentTaskbar != null) _taskbarSettleUntil = DateTime.Now.AddSeconds(6);
         SyncSettings();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -52,7 +54,55 @@ public partial class MainWindow : Window
         TrayToggle.IsChecked = _cfg.CloseToTray;
         MoonlightPathText.Text = _cfg.MoonlightPath;
         ConfigPathText.Text = ConfigStore.FilePath;
+        SyncTaskbar();
     }
+
+    // ------------------------------------------------------------------ taskbar (TranslucentTB)
+
+    private DateTime _taskbarSettleUntil = DateTime.MinValue;
+
+    public bool TaskbarTransparent => TranslucentTb.IsRunning;
+
+    public void SyncTaskbar()
+    {
+        var installed = TranslucentTb.IsInstalled;
+        GetTtbButton.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
+        TaskbarToggle.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+        if (!installed)
+        {
+            TaskbarCaption.Text = "Needs TranslucentTB (free, from the Microsoft Store)";
+            return;
+        }
+        // While TranslucentTB is starting or stopping, show the requested state.
+        if (DateTime.Now < _taskbarSettleUntil) return;
+        var running = TranslucentTb.IsRunning;
+        TaskbarToggle.IsChecked = running;
+        TaskbarCaption.Text = running
+            ? "On · TranslucentTB is running, controlled by this app"
+            : "Off · turn on to start TranslucentTB";
+    }
+
+    public void SetTaskbarTransparent(bool on)
+    {
+        try
+        {
+            if (on && !TranslucentTb.Start()) { Log("TranslucentTB isn't installed"); SyncTaskbar(); return; }
+            if (!on) TranslucentTb.Stop();
+            _cfg.TransparentTaskbar = on;
+            SaveConfig();
+            _taskbarSettleUntil = DateTime.Now.AddSeconds(6);
+            TaskbarToggle.IsChecked = on;
+            TaskbarCaption.Text = on ? "Starting TranslucentTB…" : "Off · normal taskbar";
+            Log(on ? "Transparent taskbar on" : "Transparent taskbar off");
+        }
+        catch (Exception ex) { Log($"Couldn't change the taskbar: {ex.Message}"); }
+    }
+
+    private void TaskbarToggle_Click(object sender, RoutedEventArgs e) =>
+        SetTaskbarTransparent(TaskbarToggle.IsChecked == true);
+
+    private void GetTtb_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(TranslucentTb.StoreUrl) { UseShellExecute = true });
 
     private void UpdateEmptyState() =>
         EmptyState.Visibility = Hosts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -86,6 +136,7 @@ public partial class MainWindow : Window
             }
             UpdateConnectionCards();
             ProcessPending();
+            SyncTaskbar();
         }
         finally
         {

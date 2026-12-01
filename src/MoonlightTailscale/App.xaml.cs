@@ -116,6 +116,13 @@ public partial class App : Application
         }
         if (_main.Hosts.Count > 0) menu.Items.Add(new Separator());
 
+        if (TranslucentTb.IsInstalled)
+        {
+            var taskbar = new MenuItem { Header = "Transparent taskbar", IsCheckable = true, IsChecked = _main.TaskbarTransparent };
+            taskbar.Click += (_, _) => _main.SetTaskbarTransparent(taskbar.IsChecked);
+            menu.Items.Add(taskbar);
+        }
+
         var startup = new MenuItem { Header = "Start with Windows", IsCheckable = true, IsChecked = AutoStart.IsEnabled };
         startup.Click += (_, _) => { AutoStart.Set(startup.IsChecked); _main.SyncSettings(); };
         menu.Items.Add(startup);

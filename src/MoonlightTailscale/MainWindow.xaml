@@ -243,6 +243,24 @@
               <ColumnDefinition Width="*"/>
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
+            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE7C4;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="Transparent taskbar"/>
+              <TextBlock x:Name="TaskbarCaption" Text="Uses TranslucentTB" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+              <Button x:Name="GetTtbButton" Content="Get TranslucentTB" Visibility="Collapsed" Click="GetTtb_Click"/>
+              <CheckBox x:Name="TaskbarToggle" Style="{StaticResource ToggleSwitch}" Click="TaskbarToggle_Click"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Border Style="{StaticResource Card}" Margin="0,0,0,4">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
             <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE7FC;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock Text="Moonlight"/>

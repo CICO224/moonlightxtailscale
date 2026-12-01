@@ -329,3 +329,86 @@ public static class AutoStart
         if (IsEnabled) Set(true);
     }
 }
+
+/// <summary>Controls TranslucentTB (Store or classic install) for the transparent taskbar.</summary>
+public static class TranslucentTb
+{
+    private const string ProcessName = "TranslucentTB";
+    private const string StorePrefix = "28017CharlesMilette.TranslucentTB_";
+    public const string StoreUrl = "ms-windows-store://pdp/?ProductId=9PF4KZ2VN4W9";
+
+    /// <summary>AUMID of the Store package, or null when it isn't installed.</summary>
+    private static string? StoreAumid()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(
+                @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages");
+            var full = k?.GetSubKeyNames().FirstOrDefault(n => n.StartsWith(StorePrefix, StringComparison.OrdinalIgnoreCase));
+            if (full == null) return null;
+            // Full name: Name_Version_Arch__PublisherId  ->  family: Name_PublisherId
+            var publisherId = full[(full.LastIndexOf('_') + 1)..];
+            return $"28017CharlesMilette.TranslucentTB_{publisherId}!TranslucentTB";
+        }
+        catch { return null; }
+    }
+
+    private static string? ClassicExe()
+    {
+        foreach (var root in new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Programs",
+        })
+        {
+            var p = Path.Combine(root, "TranslucentTB", "TranslucentTB.exe");
+            if (File.Exists(p)) return p;
+        }
+        return null;
+    }
+
+    public static bool IsInstalled => StoreAumid() != null || ClassicExe() != null;
+
+    public static bool IsRunning
+    {
+        get
+        {
+            var ps = Process.GetProcessesByName(ProcessName);
+            foreach (var p in ps) p.Dispose();
+            return ps.Length > 0;
+        }
+    }
+
+    public static bool Start()
+    {
+        if (IsRunning) return true;
+        if (StoreAumid() is { } aumid)
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", @"shell:AppsFolder\" + aumid) { UseShellExecute = true });
+            return true;
+        }
+        if (ClassicExe() is { } exe)
+        {
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Stops TranslucentTB; Explorer then redraws the normal taskbar.</summary>
+    public static void Stop()
+    {
+        foreach (var p in Process.GetProcessesByName(ProcessName))
+        {
+            try { p.Kill(); p.WaitForExit(3000); } catch { }
+            p.Dispose();
+        }
+    }
+
+    /// <summary>Applies the saved preference (called at app start).</summary>
+    public static void ApplyPreference(bool? wanted)
+    {
+        if (wanted == true) Start();
+        else if (wanted == false) Stop();
+    }
+}
