@@ -141,3 +141,7 @@ package.ps1               build a portable, self-contained zip for other PCs
 setup.ps1                 installer used by both (and by Install.cmd in the zip)
 tools/make-icon.ps1       regenerates app.ico
 ```
+
+## License
+
+[MIT](LICENSE). Moonlight, Sunshine and Tailscale are separate projects under their own licenses; this app only launches them.
