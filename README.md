@@ -2,26 +2,25 @@
 
 # MoonlightxTailscale
 
-One-click "wake + stream" dashboard for Moonlight over Tailscale (Windows, no install needed).
+A small Windows 11 app that wakes your PC and starts a Moonlight stream with one click, over Tailscale.
 
-- **Click a PC**: if it's online, Moonlight starts streaming the default app. If it's offline, the app sends the wake command, waits for Sunshine to answer, then starts the stream.
-- **Right-click a PC**: PC status, Stream / Wake + Stream for each app, Wake PC, Test Network, Open Moonlight, View Details, Set up passwordless wake.
-- **Header**: shows whether Tailscale is connected (click it to connect) and whether the wake relay phone is online.
+- **Stream / Wake & stream**: if the PC is online, Moonlight starts streaming the default app. If it's offline, the app sends the wake command, waits for Sunshine to answer, then starts the stream.
+- **Right-click a PC** (or `...`) for: stream another app, Wake PC, Test network, View details, Set up passwordless wake, Edit and Remove.
+- **Connection**: shows whether Tailscale is connected (with a Connect button) and whether the wake relay phone is online.
+- **Tray icon**: runs in the system tray, with an optional **Start with Windows** setting.
 
-## Run
+## Install / update
+
+Needs the .NET 10 SDK to build (`dotnet-install.ps1 -Channel 10.0`), and the .NET 10 Desktop Runtime to run.
 
 ```powershell
-powershell -STA -ExecutionPolicy Bypass -File .\MoonlightTailscale.ps1
-.\Install-Shortcut.ps1   # adds Desktop + Start Menu shortcuts
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-## Config (`config.json`)
+This installs to `%LOCALAPPDATA%\Programs\MoonlightTailscale` and adds Start Menu and Desktop shortcuts.
 
-| key | meaning |
-| --- | --- |
-| `name` | Host name exactly as shown in Moonlight |
-| `address` | Tailscale IP of the PC (used for status checks) |
-| `apps` / `defaultApp` | Moonlight app names |
-| `wakeCommand` | Command that wakes the PC |
+## Settings
+
+PCs are managed in the app (**Add PC** / **Edit PC**). They're saved in `%APPDATA%\MoonlightTailscale\config.json`.
 
 If the wake command is `ssh ...`, the app first runs it silently using key auth. If that fails, it opens a PowerShell window so you can type the password. Use **Set up passwordless wake** once to stop the password prompts.

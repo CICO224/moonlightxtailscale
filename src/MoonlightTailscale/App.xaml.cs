@@ -45,7 +45,7 @@ public partial class App : Application
         }) { IsBackground = true };
         listener.Start();
 
-        Startup.Refresh();
+        AutoStart.Refresh();
         _main = new MainWindow();
         CreateTray();
 
@@ -116,8 +116,8 @@ public partial class App : Application
         }
         if (_main.Hosts.Count > 0) menu.Items.Add(new Separator());
 
-        var startup = new MenuItem { Header = "Start with Windows", IsCheckable = true, IsChecked = Startup.IsEnabled };
-        startup.Click += (_, _) => { Startup.Set(startup.IsChecked); _main.SyncSettings(); };
+        var startup = new MenuItem { Header = "Start with Windows", IsCheckable = true, IsChecked = AutoStart.IsEnabled };
+        startup.Click += (_, _) => { AutoStart.Set(startup.IsChecked); _main.SyncSettings(); };
         menu.Items.Add(startup);
 
         var exit = new MenuItem { Header = "Exit" };

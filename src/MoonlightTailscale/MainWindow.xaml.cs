@@ -48,7 +48,7 @@ public partial class MainWindow : Window
 
     public void SyncSettings()
     {
-        StartupToggle.IsChecked = Startup.IsEnabled;
+        StartupToggle.IsChecked = AutoStart.IsEnabled;
         TrayToggle.IsChecked = _cfg.CloseToTray;
         MoonlightPathText.Text = _cfg.MoonlightPath;
         ConfigPathText.Text = ConfigStore.FilePath;
@@ -418,7 +418,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            Startup.Set(StartupToggle.IsChecked == true);
+            AutoStart.Set(StartupToggle.IsChecked == true);
             Log(StartupToggle.IsChecked == true ? "Will start with Windows (in the tray)" : "Won't start with Windows");
         }
         catch (Exception ex) { Log($"Couldn't change startup: {ex.Message}"); }

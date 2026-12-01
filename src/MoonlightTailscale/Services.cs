@@ -300,7 +300,7 @@ Read-Host 'Press Enter to close'";
     }
 }
 
-public static class Startup
+public static class AutoStart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "MoonlightTailscale";
