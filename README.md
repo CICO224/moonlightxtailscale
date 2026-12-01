@@ -1,5 +1,3 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
-
 # MoonlightxTailscale
 
 A small Windows 11 app that wakes your PC and starts a Moonlight stream with one click, over Tailscale.
