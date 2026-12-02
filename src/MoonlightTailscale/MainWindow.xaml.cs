@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     {
         StartupToggle.IsChecked = AutoStart.IsEnabled;
         TrayToggle.IsChecked = _c.Config.CloseToTray;
+        NotifyToggle.IsChecked = _c.Config.NotifyWhenOnline;
         MoonlightPathText.Text = _c.Config.MoonlightPath;
         ConfigPathText.Text = ConfigStore.FilePath;
         SyncTaskbar();
@@ -168,7 +169,15 @@ public partial class MainWindow : Window
         sb.AppendLine($"Status          {h.StatusText}");
         sb.AppendLine($"Apps            {string.Join(", ", h.Config.Apps)}");
         sb.AppendLine($"Default app     {h.Config.DefaultApp}");
-        sb.AppendLine($"Stream quality  {h.Config.Preset} ({StreamPresets.Describe(h.Config.Preset)})");
+        if (h.Config.HomePreset == null)
+            sb.AppendLine($"Stream quality  {h.Config.Preset} ({StreamPresets.Describe(h.Config.Preset)})");
+        else
+        {
+            sb.AppendLine($"Quality home    {h.Config.HomePreset} ({StreamPresets.Describe(h.Config.HomePreset)})");
+            sb.AppendLine($"Quality away    {h.Config.Preset} ({StreamPresets.Describe(h.Config.Preset)})");
+        }
+        sb.AppendLine($"Right now       {(h.AtHome ? "at home" : "away")} · uses {h.CurrentPreset}");
+        sb.AppendLine($"Latency         {(h.LatencyMs is int ms ? $"{ms} ms" : "-")}");
         sb.AppendLine();
         if (peer != null)
         {
@@ -300,6 +309,26 @@ public partial class MainWindow : Window
     {
         _c.Config.CloseToTray = TrayToggle.IsChecked == true;
         _c.SaveConfig();
+    }
+
+    private void NotifyToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _c.Config.NotifyWhenOnline = NotifyToggle.IsChecked == true;
+        _c.SaveConfig();
+    }
+
+    private void MoonlightSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (MoonlightSettings.IsPortable(_c.Config.MoonlightPath))
+        {
+            MessageDialog.Show(this, "Moonlight settings",
+                "This is the portable version of Moonlight, which keeps its settings in its own folder. Change them in Moonlight instead.",
+                MessageDialogButtons.Ok, MessageDialogIcon.Information);
+            return;
+        }
+        var dlg = new MoonlightSettingsDialog(_c.Config, _c.Hosts.Select(h => h.Config)) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        _c.Log(dlg.Saved == 0 ? "Moonlight settings unchanged" : $"Saved {dlg.Saved} Moonlight setting{(dlg.Saved == 1 ? "" : "s")}");
     }
 
     private void OpenMoonlight_Click(object sender, RoutedEventArgs e)

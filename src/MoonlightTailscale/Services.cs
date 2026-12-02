@@ -93,17 +93,22 @@ public static class Proc
 
 public static class Net
 {
-    public static async Task<bool> TcpOpenAsync(string host, int port, int timeoutMs)
+    public static async Task<bool> TcpOpenAsync(string host, int port, int timeoutMs) =>
+        await TcpProbeAsync(host, port, timeoutMs) != null;
+
+    /// <summary>Connects to a TCP port; returns the time it took in ms (about one round trip), or null if it's closed or unreachable.</summary>
+    public static async Task<int?> TcpProbeAsync(string host, int port, int timeoutMs)
     {
-        if (!Validation.IsHost(host)) return false;
+        if (!Validation.IsHost(host)) return null;
         using var client = new TcpClient();
         using var cts = new CancellationTokenSource(timeoutMs);
+        var sw = Stopwatch.StartNew();
         try
         {
             await client.ConnectAsync(host, port, cts.Token);
-            return client.Connected;
+            return client.Connected ? Math.Max(1, (int)sw.ElapsedMilliseconds) : null;
         }
-        catch { return false; }
+        catch { return null; }
     }
 }
 
@@ -207,21 +212,21 @@ public static class Moonlight
         return args;
     }
 
-    public static List<string> StreamArgs(HostConfig host, string app, (int, int, int)? screen = null)
+    public static List<string> StreamArgs(HostConfig host, string app, (int, int, int)? screen = null, bool atHome = false)
     {
         if (!Validation.IsDisplayName(host.Name) || !Validation.IsDisplayName(app, 100))
             throw new ArgumentException("Invalid PC or app name");
-        var args = PresetArgs(host.Preset, screen);
+        var args = PresetArgs(host.PresetFor(atHome), screen);
         args.Add("stream");
         args.Add(host.Name);
         args.Add(app);
         return args;
     }
 
-    public static void Stream(AppConfig cfg, HostConfig host, string app)
+    public static void Stream(AppConfig cfg, HostConfig host, string app, bool atHome)
     {
         var psi = new ProcessStartInfo(cfg.MoonlightPath) { UseShellExecute = false };
-        foreach (var a in StreamArgs(host, app)) psi.ArgumentList.Add(a);
+        foreach (var a in StreamArgs(host, app, null, atHome)) psi.ArgumentList.Add(a);
         Process.Start(psi);
     }
 
@@ -398,6 +403,13 @@ public static class HomeNetwork
     }
 
     /// <summary>True when one of this PC's LAN interfaces is on the same subnet as <paramref name="lanAddress"/>.</summary>
+    /// <summary>
+    /// True when this device is on the PC's home network: Tailscale reaches the PC directly over a
+    /// private LAN address, or this device has an address in the subnet where the PC was last seen.
+    /// </summary>
+    public static bool IsAtHome(HostConfig host, PeerInfo? peer) =>
+        (peer?.Online == true && LanIpFromCurAddr(peer.CurAddr) != null) || IsOnSameLan(host.LanAddress);
+
     public static bool IsOnSameLan(string? lanAddress) =>
         IPAddress.TryParse(lanAddress, out var target) &&
         LocalSubnets().Any(s => SameSubnet(s.Addr.Address, target, s.Addr.IPv4Mask));

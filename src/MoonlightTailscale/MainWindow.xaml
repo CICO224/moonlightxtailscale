@@ -184,7 +184,7 @@
         <!-- PCs -->
         <Grid Margin="0,24,0,8">
           <TextBlock Text="PCs" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,0,0"/>
-          <Button HorizontalAlignment="Right" Click="AddPc_Click" Padding="12,5">
+          <Button HorizontalAlignment="Right" Click="AddPc_Click" Padding="12,5" AutomationProperties.Name="Add PC">
             <StackPanel Orientation="Horizontal">
               <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE710;" FontSize="12"
                          VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -243,6 +243,22 @@
               <ColumnDefinition Width="*"/>
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
+            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xEA8F;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="Notify me when a PC is ready"/>
+              <TextBlock Text="Shows a notification when a PC comes online, even if it was turned on some other way" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <CheckBox x:Name="NotifyToggle" Grid.Column="2" Style="{StaticResource ToggleSwitch}"
+                      VerticalAlignment="Center" Margin="12,0,0,0" Click="NotifyToggle_Click"/>
+          </Grid>
+        </Border>
+        <Border Style="{StaticResource Card}" Margin="0,0,0,4">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
             <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE7C4;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock Text="Transparent taskbar"/>
@@ -267,6 +283,14 @@
               <TextBlock x:Name="MoonlightPathText" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
+              <Button Click="MoonlightSettings_Click" Margin="0,0,4,0" ToolTip="Change Moonlight's stream settings"
+                      AutomationProperties.Name="Moonlight settings">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE713;" FontSize="12"
+                             VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <TextBlock Text="Settings"/>
+                </StackPanel>
+              </Button>
               <Button Content="Open" Click="OpenMoonlight_Click" Margin="0,0,4,0"/>
               <Button Content="Browse…" Click="BrowseMoonlight_Click"/>
             </StackPanel>

@@ -202,6 +202,7 @@ public partial class App : Application
             if (a.Button == Forms.MouseButtons.Left) ShowMain();
             else if (a.Button == Forms.MouseButtons.Right) ShowTrayMenu();
         };
+        _tray.BalloonTipClicked += (_, _) => ShowMain(); // "PC is ready" → open the dashboard
     }
 
     public void SetTrayTooltip(string text)

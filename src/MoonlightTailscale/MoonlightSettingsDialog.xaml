@@ -1,0 +1,122 @@
+<Window x:Class="MoonlightTailscale.MoonlightSettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Moonlight settings" Width="620" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Resources>
+    <Style x:Key="Group" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,18,0,10"/>
+    </Style>
+    <Style x:Key="Label" TargetType="TextBlock">
+      <Setter Property="Margin" Value="0,0,0,6"/>
+    </Style>
+    <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+      <Setter Property="Margin" Value="0,0,0,6"/>
+    </Style>
+  </Window.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Padding="24,14"
+            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
+      <DockPanel>
+        <Button DockPanel.Dock="Left" Content="Open Moonlight" Click="OpenMoonlight_Click"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="SaveButton" Content="Save" MinWidth="110" IsDefault="True"
+                  Style="{DynamicResource AccentButtonStyle}" Click="Save_Click"/>
+          <Button Content="Cancel" MinWidth="110" IsCancel="True" Margin="8,0,0,0"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="24,20,24,20">
+        <TextBlock Text="Moonlight settings" FontSize="20" FontWeight="SemiBold"/>
+        <TextBlock Text="These are Moonlight's own settings, the same ones as on its Settings page. They apply to every stream."
+                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+
+        <Border x:Name="RunningBanner" Visibility="Collapsed" CornerRadius="4" Padding="12,10" Margin="0,14,0,0"
+                Background="{DynamicResource SystemFillColorCautionBackgroundBrush}">
+          <TextBlock TextWrapping="Wrap"
+                     Text="Moonlight is open. Changes apply the next time it starts. Don't change settings inside Moonlight before then, or it will overwrite these."/>
+        </Border>
+        <TextBlock x:Name="PresetNote" Visibility="Collapsed" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+
+        <!-- Basic -->
+        <TextBlock Text="Video" Style="{StaticResource Group}"/>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Resolution" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="ResolutionBox" SelectionChanged="Video_Changed"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Frame rate" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="FpsBox" SelectionChanged="Video_Changed"/>
+          </StackPanel>
+        </Grid>
+
+        <DockPanel Margin="0,14,0,6">
+          <Button DockPanel.Dock="Right" x:Name="RecommendedButton" Content="Use recommended" Padding="10,3"
+                  Click="Recommended_Click" ToolTip="Moonlight's suggested bitrate for this resolution and frame rate"/>
+          <TextBlock x:Name="BitrateLabel" VerticalAlignment="Center"/>
+        </DockPanel>
+        <Slider x:Name="BitrateSlider" Minimum="0.5" Maximum="150" SmallChange="0.5" LargeChange="5"
+                TickFrequency="0.5" IsSnapToTickEnabled="True" ValueChanged="Bitrate_Changed"/>
+        <TextBlock Text="Higher looks better but needs a faster connection. Lower it if the stream stutters away from home."
+                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,14"/>
+
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Display mode" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="WindowModeBox"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Video codec" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="CodecBox"/>
+          </StackPanel>
+        </Grid>
+        <TextBlock Text="Video decoder" Style="{StaticResource Label}" Margin="0,14,0,6"/>
+        <ComboBox x:Name="DecoderBox"/>
+        <StackPanel Margin="0,12,0,0">
+          <CheckBox x:Name="VSyncBox" Content="V-Sync (no tearing, slightly more delay)"/>
+          <CheckBox x:Name="FramePacingBox" Content="Frame pacing (smoother, slightly more delay)"/>
+          <CheckBox x:Name="HdrBox" Content="HDR (needs an HDR screen on both PCs and HEVC or AV1)"/>
+          <CheckBox x:Name="Yuv444Box" Content="YUV 4:4:4 (sharper text, needs more bandwidth)"/>
+        </StackPanel>
+
+        <!-- Audio -->
+        <TextBlock Text="Audio" Style="{StaticResource Group}"/>
+        <TextBlock Text="Speakers" Style="{StaticResource Label}"/>
+        <ComboBox x:Name="AudioBox"/>
+        <StackPanel Margin="0,12,0,0">
+          <CheckBox x:Name="HostAudioBox" Content="Also play sound on the gaming PC"/>
+          <CheckBox x:Name="MuteBox" Content="Mute when Moonlight isn't the active window"/>
+        </StackPanel>
+
+        <!-- Host & input -->
+        <TextBlock Text="Gaming PC and input" Style="{StaticResource Group}"/>
+        <CheckBox x:Name="GameOptsBox" Content="Let games change their settings to match the stream"/>
+        <CheckBox x:Name="QuitAfterBox" Content="Quit the app on the gaming PC when the stream ends"/>
+        <CheckBox x:Name="OverlayBox" Content="Show performance stats while streaming"/>
+        <CheckBox x:Name="MultiControllerBox" Content="Multiple controllers (off: always player 1)"/>
+        <CheckBox x:Name="GamepadMouseBox" Content="Use a controller as a mouse (hold Start)"/>
+        <CheckBox x:Name="BackgroundGamepadBox" Content="Keep controllers working when Moonlight is in the background"/>
+        <TextBlock Text="Send Windows shortcuts (like Alt+Tab) to the gaming PC" Style="{StaticResource Label}" Margin="0,8,0,6"/>
+        <ComboBox x:Name="SysKeysBox"/>
+
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                   Margin="0,14,0,0" Visibility="Collapsed" TextWrapping="Wrap"/>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

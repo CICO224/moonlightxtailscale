@@ -50,7 +50,13 @@ public sealed class HostConfig
     public List<string> Apps { get; set; } = new() { "Desktop" };
     public string DefaultApp { get; set; } = "Desktop";
     public WakeConfig Wake { get; set; } = new();
+    /// <summary>Stream quality away from home (and at home too when <see cref="HomePreset"/> is null).</summary>
     public string Preset { get; set; } = StreamPresets.Default;
+    /// <summary>Stream quality on the PC's home network; null = same as <see cref="Preset"/>.</summary>
+    public string? HomePreset { get; set; }
+
+    public string PresetFor(bool atHome) => atHome && HomePreset != null ? HomePreset : Preset;
+
     /// <summary>The PC's LAN address, learned from Tailscale when it's online. Used to tell when you're at home.</summary>
     public string LanAddress { get; set; } = "";
 
@@ -61,7 +67,7 @@ public sealed class HostConfig
     public HostConfig Clone() => new()
     {
         Name = Name, Address = Address, Apps = new List<string>(Apps), DefaultApp = DefaultApp,
-        Wake = Wake.Clone(), Preset = Preset, LanAddress = LanAddress,
+        Wake = Wake.Clone(), Preset = Preset, HomePreset = HomePreset, LanAddress = LanAddress,
     };
 }
 
@@ -74,6 +80,8 @@ public sealed class AppConfig
     /// <summary>null = leave TranslucentTB alone; true/false = keep it running / stopped.</summary>
     public bool? TransparentTaskbar { get; set; }
     public bool CheckForUpdates { get; set; } = true;
+    /// <summary>Show a notification when a PC comes online (also when it was turned on some other way).</summary>
+    public bool NotifyWhenOnline { get; set; } = true;
     public DateTime? LastUpdateCheck { get; set; }
     public List<HostConfig> Hosts { get; set; } = new();
 }
@@ -153,6 +161,7 @@ public static partial class ConfigStore
             if (h.Apps == null || h.Apps.Count == 0) h.Apps = new() { "Desktop" };
             if (string.IsNullOrWhiteSpace(h.DefaultApp) || !h.Apps.Contains(h.DefaultApp)) h.DefaultApp = h.Apps[0];
             if (!StreamPresets.All.Contains(h.Preset)) h.Preset = StreamPresets.Default;
+            if (h.HomePreset != null && !StreamPresets.All.Contains(h.HomePreset)) h.HomePreset = null;
             if (!string.IsNullOrEmpty(h.Wake.Mac) && Validation.IsMac(h.Wake.Mac)) h.Wake.Mac = Validation.NormalizeMac(h.Wake.Mac);
         }
         var before = cfg.Hosts.Count;

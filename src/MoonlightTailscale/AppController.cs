@@ -88,15 +88,28 @@ public sealed class AppController
         {
             var tsTask = MoonlightTailscale.Tailscale.GetStatusAsync();
             var hosts = Hosts.ToList();
-            var portTasks = hosts.Select(h => Net.TcpOpenAsync(h.Address, Moonlight.SunshinePort, 1500)).ToList();
+            // One TCP connect per PC: tells whether Sunshine is up and, from how long it took, the latency.
+            var portTasks = hosts.Select(h => Net.TcpProbeAsync(h.Address, Moonlight.SunshinePort, 1500)).ToList();
             Tailscale = await tsTask;
             var ports = await Task.WhenAll(portTasks);
             var learned = false;
             for (int i = 0; i < hosts.Count; i++)
             {
-                if (!Hosts.Contains(hosts[i])) continue;
-                hosts[i].Update(Tailscale, ports[i]);
-                learned |= LearnLanAddress(hosts[i]);
+                var h = hosts[i];
+                if (!Hosts.Contains(h)) continue;
+                var before = h.State;
+                h.Update(Tailscale, ports[i] != null, ports[i]);
+                learned |= LearnLanAddress(h);
+                // Came online by itself (turned on by hand, another device woke it, back from sleep).
+                // Wakes started here are announced by ProcessPending instead.
+                if (Config.NotifyWhenOnline && h.State == HostState.Online && h.Pending == null &&
+                    before is HostState.Offline or HostState.Awake &&
+                    DateTime.Now - h.LastOnlineNotice > TimeSpan.FromMinutes(10)) // no repeats if the connection flickers
+                {
+                    h.LastOnlineNotice = DateTime.Now;
+                    Log($"{h.Name} is online");
+                    App.Current.Notify(h.Name, "Your PC is online and ready to stream.");
+                }
             }
             if (learned) SaveConfig();
             ProcessPending();
@@ -191,8 +204,11 @@ public sealed class AppController
         }
         try
         {
-            Moonlight.Stream(Config, h.Config, app);
-            var preset = h.Config.Preset == StreamPresets.Default ? "" : $" ({h.Config.Preset})";
+            var atHome = HomeNetwork.IsAtHome(h.Config, h.Peer);
+            Moonlight.Stream(Config, h.Config, app, atHome);
+            var p = h.Config.PresetFor(atHome);
+            var where = h.Config.HomePreset == null ? "" : atHome ? ", at home" : ", away";
+            var preset = p == StreamPresets.Default ? (where == "" ? "" : $" (Moonlight settings{where})") : $" ({p}{where})";
             Log($"Streaming {app} from {h.Name}{preset}");
         }
         catch (Exception ex) { Log($"Couldn't start Moonlight: {ex.Message}"); }

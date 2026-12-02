@@ -32,8 +32,21 @@
         <TextBlock Text="Comma separated. The first app is what one click streams."
                    Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,14"/>
 
-        <TextBlock Text="Stream quality" Margin="0,0,0,6"/>
-        <ComboBox x:Name="PresetBox" SelectionChanged="PresetBox_SelectionChanged"/>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Stream quality at home" Margin="0,0,0,6"/>
+            <ComboBox x:Name="HomePresetBox" SelectionChanged="PresetBox_SelectionChanged"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Stream quality away" Margin="0,0,0,6"/>
+            <ComboBox x:Name="PresetBox" SelectionChanged="PresetBox_SelectionChanged"/>
+          </StackPanel>
+        </Grid>
         <TextBlock x:Name="PresetHint" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,18"/>
 
         <TextBlock Text="Wake-on-LAN" FontSize="15" FontWeight="SemiBold" Margin="0,4,0,10"/>

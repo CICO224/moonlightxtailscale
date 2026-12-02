@@ -9,7 +9,10 @@ A small Windows app that wakes your gaming PC and starts a Moonlight stream with
 
 - **Stream / Wake & stream**: if the PC is on, Moonlight starts streaming right away. If it's off, the app wakes it, waits for it to come up, then starts the stream.
 - **Wakes the smart way**: at home it sends the Wake-on-LAN packet itself. When you're away it goes through a relay device (e.g. an old Android phone) on the PC's network.
-- **Stream quality presets** per PC: *Battery saver* (720p30), *Balanced* (1080p60), *Max quality* (your screen's resolution and refresh rate), or Moonlight's own settings.
+- **Stream quality presets** per PC: *Battery saver* (720p30), *Balanced* (1080p60), *Max quality* (your screen's resolution and refresh rate), or Moonlight's own settings. Pick one **for home** and one **for away**: the app notices when you're on the PC's network and switches by itself.
+- **Connection quality** on each PC: whether Tailscale reaches it over your home network, directly or through a relay, plus the latency (e.g. *Direct · 24 ms*), with a warning when the stream may stutter.
+- **"PC is ready" notification** when a PC comes online, even if it was turned on some other way. Click it to open the app.
+- **Moonlight settings in the app**: **Settings → Moonlight → Settings** changes Moonlight's own resolution, frame rate, bitrate, display mode, codec, audio and controller options without opening Moonlight. Only those values are touched; pairing keys are never read.
 - **Taskbar shortcuts**: right-click the app's taskbar or Start icon → **Wake & stream &lt;PC&gt;**.
 - **Right-click a PC** (or `···`) for: stream another app, Wake PC, Test network, View details, Set up passwordless wake, Edit and Remove.
 - **Connection**: shows whether Tailscale is connected (with a Connect button) and whether the wake relay is online.

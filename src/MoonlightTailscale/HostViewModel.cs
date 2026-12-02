@@ -38,11 +38,22 @@ public sealed class HostViewModel : Observable
 
     public PendingWake? Pending { get; set; }
 
+    /// <summary>When "PC is online" was last announced.</summary>
+    public DateTime LastOnlineNotice { get; set; } = DateTime.MinValue;
+
     private HostState _state = HostState.Checking;
     public HostState State { get => _state; private set { if (Set(ref _state, value)) RaiseAll(); } }
 
     private bool _sunshine;
     public bool SunshineUp => _sunshine;
+
+    /// <summary>Round trip to the PC's Sunshine port in ms, while it's online.</summary>
+    public int? LatencyMs { get; private set; }
+
+    /// <summary>This device is on the PC's home network (the home stream quality applies).</summary>
+    public bool AtHome { get; private set; }
+
+    public string CurrentPreset => Config.PresetFor(AtHome);
 
     private PeerInfo? _peer;
     public PeerInfo? Peer => _peer;
@@ -53,10 +64,12 @@ public sealed class HostViewModel : Observable
         Raise(nameof(Name)); Raise(nameof(Address)); RaiseAll();
     }
 
-    public void Update(TailscaleStatus? ts, bool sunshineUp)
+    public void Update(TailscaleStatus? ts, bool sunshineUp, int? latencyMs = null)
     {
         _sunshine = sunshineUp;
+        LatencyMs = sunshineUp ? latencyMs ?? LatencyMs : null;
         _peer = ts?.FindPeer(Config.Address);
+        AtHome = HomeNetwork.IsAtHome(Config, _peer);
         HostState s;
         if (ts == null) s = HostState.Checking;
         else if (sunshineUp) s = HostState.Online;
@@ -79,7 +92,7 @@ public sealed class HostViewModel : Observable
 
     public string StatusText => State switch
     {
-        HostState.Online => "Online · ready to stream",
+        HostState.Online => "Online · ready to stream" + PresetSuffix,
         HostState.Awake => "On Tailscale · Sunshine not responding yet",
         HostState.Offline => "Offline",
         HostState.Waking => $"Waking… {(int)(DateTime.Now - (Pending?.Started ?? DateTime.Now)).TotalSeconds}s",
@@ -92,12 +105,35 @@ public sealed class HostViewModel : Observable
         {
             if (State == HostState.Waking && Pending is { StreamWhenReady: true } p)
                 return $"Will stream {p.App} as soon as it's ready";
-            var conn = _peer == null ? "Not in your tailnet"
-                : !string.IsNullOrEmpty(_peer.CurAddr) ? "Direct connection"
-                : !string.IsNullOrEmpty(_peer.Relay) ? $"Relayed via {_peer.Relay.ToUpperInvariant()}"
-                : "Tailscale";
-            return $"{Config.Address}  ·  {conn}";
+            return $"{Config.Address}  ·  {ConnectionText(_peer, LatencyMs, AtHome)}";
         }
+    }
+
+    /// <summary>" · Max quality (home)" — which stream quality one click uses right now. Empty for Moonlight's own settings with no home/away split.</summary>
+    public string PresetSuffix
+    {
+        get
+        {
+            var p = CurrentPreset;
+            if (Config.HomePreset == null || Config.HomePreset == Config.Preset)
+                return p == StreamPresets.Default ? "" : $" · {p}";
+            return $" · {(p == StreamPresets.Default ? "Moonlight settings" : p)} ({(AtHome ? "home" : "away")})";
+        }
+    }
+
+    /// <summary>How Tailscale reaches the PC and how fast, e.g. "Direct · 24 ms" or "Relayed via SIN · 85 ms · may stutter".</summary>
+    public static string ConnectionText(PeerInfo? peer, int? latencyMs, bool atHome)
+    {
+        if (peer == null) return "Not in your tailnet";
+        if (!peer.Online) return "Tailscale offline";
+        var relayed = string.IsNullOrEmpty(peer.CurAddr) && !string.IsNullOrEmpty(peer.Relay);
+        var path = !string.IsNullOrEmpty(peer.CurAddr) ? (atHome ? "Home network" : "Direct")
+            : relayed ? $"Relayed via {peer.Relay.ToUpperInvariant()}"
+            : "Tailscale";
+        if (latencyMs is not int ms) return path;
+        var text = $"{path} · {ms} ms";
+        if (relayed || ms >= 80) text += " · may stutter";
+        return text;
     }
 
     public string PrimaryText => State switch

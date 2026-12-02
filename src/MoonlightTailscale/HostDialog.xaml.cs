@@ -22,6 +22,8 @@ public partial class HostDialog : Window
         _paired = Moonlight.PairedHosts();
         foreach (var p in _paired) NameBox.Items.Add(p.Name);
         foreach (var p in StreamPresets.All) PresetBox.Items.Add(p);
+        HomePresetBox.Items.Add(SameAsAway);
+        foreach (var p in StreamPresets.All) HomePresetBox.Items.Add(p);
 
         var w = existing?.Wake ?? new WakeConfig();
         if (existing != null)
@@ -34,11 +36,13 @@ public partial class HostDialog : Window
             apps.Insert(0, existing.DefaultApp);
             AppsBox.Text = string.Join(", ", apps);
             PresetBox.SelectedItem = existing.Preset;
+            HomePresetBox.SelectedItem = existing.HomePreset ?? SameAsAway;
         }
         else
         {
             AppsBox.Text = "Desktop";
             PresetBox.SelectedItem = StreamPresets.Default;
+            HomePresetBox.SelectedItem = StreamPresets.MaxQuality; // fast home network: use it
             if (relayTemplate is { HasRelay: true }) w = new WakeConfig { RelayHost = relayTemplate.RelayHost, RelayPort = relayTemplate.RelayPort, RelayUser = relayTemplate.RelayUser };
         }
 
@@ -60,8 +64,20 @@ public partial class HostDialog : Window
 
     private void UseRelay_Changed(object sender, RoutedEventArgs e) => UpdateRelayPanel();
 
-    private void PresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        PresetHint.Text = StreamPresets.Describe(PresetBox.SelectedItem as string ?? StreamPresets.Default);
+    private const string SameAsAway = "Same as away";
+
+    private string? SelectedHomePreset =>
+        HomePresetBox.SelectedItem is string s && s != SameAsAway ? s : null;
+
+    private void PresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var away = PresetBox.SelectedItem as string ?? StreamPresets.Default;
+        var home = SelectedHomePreset ?? away;
+        PresetHint.Text = home == away
+            ? StreamPresets.Describe(away) + "."
+            : $"At home: {StreamPresets.Describe(home)}.\nAway: {StreamPresets.Describe(away)}.\n" +
+              "\"At home\" means this device is on the same network as the PC.";
+    }
 
     private void NameBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -97,6 +113,7 @@ public partial class HostDialog : Window
             Apps = apps,
             DefaultApp = apps.FirstOrDefault() ?? "",
             Preset = PresetBox.SelectedItem as string ?? StreamPresets.Default,
+            HomePreset = SelectedHomePreset,
             Wake = wake,
         };
 
