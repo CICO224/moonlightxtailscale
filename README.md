@@ -1,189 +1,259 @@
-# MoonlightxTailscale
+<p align="center"><img src="docs/icon.png" width="128" alt="Moonlight x Tailscale icon"></p>
 
-[![CI](https://github.com/CICO224/moonlightxtailscale/actions/workflows/ci.yml/badge.svg)](https://github.com/CICO224/moonlightxtailscale/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/CICO224/moonlightxtailscale)](https://github.com/CICO224/moonlightxtailscale/releases/latest)
+<h1 align="center">Moonlight x Tailscale</h1>
 
-A small Windows app that wakes your gaming PC and starts a Moonlight stream with one click, from anywhere, over Tailscale.
+<p align="center">
+  <b>Wake your gaming PC and start streaming it with one click, from anywhere.</b><br>
+  A small Windows app for people who use <a href="https://moonlight-stream.org">Moonlight</a> and <a href="https://tailscale.com">Tailscale</a>.
+</p>
+
+<p align="center">
+  <a href="https://github.com/CICO224/moonlightxtailscale/releases/latest"><b>⬇ Download the latest version</b></a>
+  &nbsp;·&nbsp; <a href="#download-and-install">Install guide</a>
+  &nbsp;·&nbsp; <a href="#set-it-up-about-5-minutes">Setup</a>
+  &nbsp;·&nbsp; <a href="#troubleshooting">Help</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/CICO224/moonlightxtailscale/actions/workflows/ci.yml"><img src="https://github.com/CICO224/moonlightxtailscale/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/CICO224/moonlightxtailscale/releases/latest"><img src="https://img.shields.io/github/v/release/CICO224/moonlightxtailscale" alt="Latest release"></a>
+</p>
 
 ![Moonlight x Tailscale](docs/screenshot.png)
 
-- **Stream / Wake & stream**: if the PC is on, Moonlight starts streaming right away. If it's off, the app wakes it, waits for it to come up, then starts the stream.
-- **Wakes the smart way**: at home it sends the Wake-on-LAN packet itself. When you're away it goes through a relay device (e.g. an old Android phone) on the PC's network.
-- **Stream quality presets** per PC: *Battery saver* (720p30), *Balanced* (1080p60), *Max quality* (your screen's resolution and refresh rate), or Moonlight's own settings. Pick one **for home** and one **for away**: the app notices when you're on the PC's network and switches by itself.
-- **Connection quality** on each PC: whether Tailscale reaches it over your home network, directly or through a relay, plus the latency (e.g. *Direct · 24 ms*), with a warning when the stream may stutter.
-- **"PC is ready" notification** when a PC comes online, even if it was turned on some other way. Click it to open the app.
-- **Moonlight settings in the app**: **Settings → Moonlight → Settings** changes Moonlight's own resolution, frame rate, bitrate, display mode, codec, audio and controller options without opening Moonlight. Only those values are touched; pairing keys are never read.
-- **Taskbar shortcuts**: right-click the app's taskbar or Start icon → **Wake & stream &lt;PC&gt;**.
-- **Right-click a PC** (or `···`) for: stream another app, Wake PC, Test network, View details, Set up passwordless wake, Edit and Remove.
-- **Connection**: shows whether Tailscale is connected (with a Connect button) and whether the wake relay is online. If Tailscale is switched off on this device when you click *Wake & stream*, the app turns it on and carries on (if you're signed out, it opens Tailscale so you can sign in).
-- **Tray app**: lives in the system tray (about 10 MB of memory there), with optional **Start with Windows** and a daily **update check**. **Update to vX** downloads the new version, checks it against the release's SHA-256 checksums, installs it and reopens the app.
-- **Transparent taskbar** (optional): turns TranslucentTB on and off from the app.
+---
+
+## What it does
+
+Streaming your gaming PC with Moonlight usually means: turn the PC on (hard if you're not home), wait for it to boot, check that Tailscale is connected, open Moonlight, pick the PC, pick the app. **This app turns all of that into one button.**
+
+You click **Wake & stream**, and the app:
+
+1. **Turns Tailscale on** on your laptop if it's off.
+2. **Wakes the PC.** At home it sends the wake signal itself. Away from home it asks a small always-on device on your home network (for example an old Android phone) to do it.
+3. **Waits** until the PC has booted and is ready to stream, and **tells you** with a notification.
+4. **Starts Moonlight** with the right quality: sharp at home, lighter when you're away on a slower connection.
+
+If the PC is already on, the button simply says **Stream Desktop** and starts right away.
+
+### Is this for me?
+
+Yes, if you already stream (or want to stream) a Windows gaming PC with **Moonlight + Sunshine** and use **Tailscale** so it works outside your home. It works with **your own** PC and **your own** Tailscale network; nothing is tied to anyone else's.
+
+You don't need it if you only ever stream at home with the PC already on; Moonlight alone is fine for that.
+
+---
+
+## Features
+
+| | |
+| --- | --- |
+| **One-click wake & stream** | Wakes the PC if needed, waits for it, then starts the stream. |
+| **Wakes from anywhere** | At home it wakes the PC directly; away it goes through a relay device on your home network. |
+| **Home and away quality** | Pick a quality for home and one for away (*Battery saver* 720p30, *Balanced* 1080p60, *Max quality* = your screen, or Moonlight's own settings). The app notices where you are and switches by itself. |
+| **Connection quality** | Each PC shows how it's connected and how fast, e.g. *Home network · 4 ms* or *Relayed via SIN · 85 ms · may stutter*. |
+| **"PC is ready" notification** | Also when the PC was turned on some other way. Click it to open the app. |
+| **Moonlight settings, built in** | Change Moonlight's resolution, frame rate, bitrate, codec, audio and controller options without opening Moonlight. |
+| **Finds the PC's network address for you** | The MAC address needed for waking is detected automatically at home. |
+| **Connects Tailscale for you** | If Tailscale is off on your laptop, the app turns it on and carries on. |
+| **Lives in the tray** | About 10–15 MB of memory there. Optional *Start with Windows*. Right-click the taskbar icon for *Wake & stream* shortcuts. |
+| **One-click updates** | **Update to vX** downloads, checks and installs the new version, then reopens the app. |
+| **Copy diagnostics** | One button copies a troubleshooting report to send to whoever is helping you (addresses partly hidden, no passwords or keys). |
+| **Transparent taskbar** *(optional)* | Turns TranslucentTB on and off from the app. |
+
+---
+
+## What you need
+
+You set this up once. If you already stream with Moonlight over Tailscale, you have most of it.
+
+| Device | Needs |
+| --- | --- |
+| **Gaming PC** (the one you stream *from*) | [Sunshine](https://github.com/LizardByte/Sunshine), [Tailscale](https://tailscale.com/download), and **Wake-on-LAN** turned on ([how](#gaming-pc-wake-on-lan)) |
+| **Laptop / PC** (the one you stream *to*, where this app goes) | Windows 10 or 11, [Moonlight](https://moonlight-stream.org) paired with the gaming PC, [Tailscale](https://tailscale.com/download) signed in to the **same** Tailscale account |
+| **Relay** *(only to wake the PC when you're away from home)* | Any always-on device on the gaming PC's home network that can run SSH, e.g. an old Android phone with Termux ([how](#relay-to-wake-from-away)) |
+
+Without a relay everything still works, but the app can only wake the PC when you're at home.
+
+---
+
+## Download and install
+
+1. **Open the [latest release](https://github.com/CICO224/moonlightxtailscale/releases/latest)** and, under *Assets*, download:
+   - **`MoonlightTailscale-x64.zip`** for almost all PCs (Intel or AMD).
+   - **`MoonlightTailscale-arm64.zip`** only for ARM laptops (e.g. Snapdragon). Not sure? *Settings › System › About › System type* says "x64" or "ARM".
+2. **Extract the zip.** Right-click it › *Extract All…*. Don't run it from inside the zip.
+3. **Double-click `Install.cmd`.**
+   - If Windows says *"Windows protected your PC"*, click **More info › Run anyway**. This appears because the app isn't code-signed (signing costs money), not because something is wrong.
+4. The app opens. Continue with [Set it up](#set-it-up-about-5-minutes).
+
+No admin rights are needed and nothing else has to be installed (.NET is included). The app goes to `%LOCALAPPDATA%\Programs\MoonlightTailscale`, with Start Menu and Desktop shortcuts.
+
+<details>
+<summary><b>Check the download (optional)</b></summary>
+
+Each release has a `SHA256SUMS.txt`. In PowerShell, in the folder with the zip:
+
+```powershell
+Get-FileHash .\MoonlightTailscale-x64.zip -Algorithm SHA256
+```
+
+The result should match the line for that zip in `SHA256SUMS.txt`. The app's built-in updater does this check for you.
+</details>
+
+---
+
+## Set it up (about 5 minutes)
+
+1. **Add your PC.** Click **Add PC** and fill in:
+   - **Name in Moonlight**: pick it from the list (these are the PCs you've paired in Moonlight).
+   - **Tailscale address**: the PC's 100.x.y.z address, shown in the Tailscale app. (It's pre-filled with the address Moonlight uses; change it if that isn't the 100.x.y.z one.)
+   - **Apps**: e.g. `Desktop, Steam Big Picture`. The first one is what the main button streams.
+   - **Stream quality at home / away**: the defaults (*Max quality* at home, Moonlight's settings away) are a good start.
+   - **MAC address**: with the PC on and your laptop on the same home network, press **Detect**. You can also leave it empty; the app fills it in by itself the first time it sees the PC at home.
+   - **Wake it from away through a relay** *(optional)*: your relay's Tailscale address, SSH port (8022 for Termux) and user name.
+2. **If you use a relay**: right-click the PC › **Set up passwordless wake…** and type the relay's password once. After that, waking from away needs no password. Do this once on each laptop.
+3. **Try it**: turn the PC off (or let it sleep), click **Wake & stream**, and watch it come up.
+4. *(Optional)* Under **Settings**, turn on **Start with Windows** so the app is always ready in the tray.
+
+Tip: right-click a PC for more: stream another app, wake without streaming, test the network, view details, edit or remove.
 
 ---
 
 ## How it works
 
 ```
- This laptop ──Tailscale──▶ Relay (phone, always on, same home LAN as the PC)
-     │                          │  ssh ... wakeonlan <MAC>
+ Your laptop ──Tailscale──▶ Relay (phone, always on, same home network as the PC)
+     │                          │  "wake <PC's MAC>"
      │                          ▼
      └──────Tailscale──────▶ Gaming PC (Sunshine)  ◀── Moonlight streams from here
 ```
 
-The laptop can't send a Wake-on-LAN packet to a PC that's switched off on a different network. So it SSHes into an always-on device on the PC's home network (the relay), and the relay sends the packet. When you're **at home**, the app notices (it remembers the PC's LAN address from Tailscale) and sends the packet directly, with no relay needed. Once the PC's Sunshine answers on Tailscale, the app runs `Moonlight.exe [preset options] stream "<PC>" "<App>"`.
+A PC that's switched off can only be woken by a "magic packet" sent **on its own home network**. Your laptop, away from home, can't send one there. So the app asks the relay, which *is* on that network, to send it (over SSH, through Tailscale). When you're **at home** the app notices and sends the packet itself.
+
+The app then checks every few seconds whether the PC is on Tailscale and whether Sunshine (port 47989) answers. As soon as it does, it starts `Moonlight.exe stream "<PC>" "<App>"` with the quality options for where you are.
 
 ---
 
-## What each part needs (one-time)
+## Setting up each part
 
-### Gaming PC (the one you stream from)
-1. **Sunshine** installed and running.
-2. **Tailscale** installed and signed in to your tailnet.
-3. **Wake-on-LAN** turned on: in the BIOS/UEFI, and in Windows under *Device Manager → network adapter → Properties → Power Management / Advanced* ("Wake on Magic Packet").
-4. Note its **Tailscale IP** (100.x.y.z). You don't need its **MAC address** if you set it up at home: the app finds it for you (or see `ipconfig /all`, "Physical Address").
+### Gaming PC: Wake-on-LAN
 
-### Wake relay (e.g. an Android phone with Termux)
-1. On the **same home network** as the gaming PC, and always on.
-2. **Tailscale** installed and signed in.
-3. An **SSH server** running (in Termux: `pkg install openssh`, then `sshd`; it listens on port **8022**).
-4. A **`wakeonlan`** command that sends a magic packet to a MAC address.
-5. Test it from any PC: `ssh -p 8022 <user>@<relay-tailscale-ip> wakeonlan <MAC>`
+1. In the **BIOS/UEFI**, enable *Wake on LAN* (sometimes called *Power On By PCI-E*). Disable *ErP/EuP* if your board has it.
+2. In Windows: *Device Manager › Network adapters › your adapter › Properties*:
+   - *Power Management*: tick **Allow this device to wake the computer** and **Only allow a magic packet to wake the computer**.
+   - *Advanced*: set **Wake on Magic Packet** to *Enabled*.
+3. Wired (Ethernet) is the most reliable. Many Wi-Fi cards can't wake a PC that's fully off.
 
-### Each laptop / PC you stream to
-- Windows 10 or 11 (11 recommended for the full Windows 11 look)
-- **Moonlight**, paired with the gaming PC (open Moonlight once and pair it)
-- **Tailscale**, signed in to the **same** tailnet
-- OpenSSH client (built into Windows 10/11; check with `ssh -V`)
-- *(Optional)* **TranslucentTB** from the Microsoft Store, for the transparent taskbar switch
+### Relay: to wake from away
 
----
+Any always-on device on the PC's home network works. With an Android phone:
 
-## Install
-
-Anyone can use this with **their own** gaming PC, relay and Tailscale network. Nothing is tied to a particular tailnet.
-
-### Option A: download from GitHub (easiest)
-1. Go to the [**latest release**](https://github.com/CICO224/moonlightxtailscale/releases/latest) and download:
-   - `MoonlightTailscale-x64.zip` for most PCs (Intel / AMD)
-   - `MoonlightTailscale-arm64.zip` for Snapdragon / ARM laptops
-2. Extract the zip and double-click **`Install.cmd`**.
-
-It installs to `%LOCALAPPDATA%\Programs\MoonlightTailscale`, adds Start Menu and Desktop shortcuts, and opens the app. No admin rights are needed, and the app is self-contained, so **.NET doesn't need to be installed**.
-
-> Windows SmartScreen may warn because the exe isn't signed: click **More info → Run anyway**.
-
-### Option B: build from source
-1. Install the .NET 10 SDK (no admin needed):
-   ```powershell
-   Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile dotnet-install.ps1
-   .\dotnet-install.ps1 -Channel 10.0 -InstallDir "$env:LOCALAPPDATA\Microsoft\dotnet-sdk" -NoPath
+1. Install **Termux** (from F-Droid) and **Tailscale**, and sign in to Tailscale.
+2. In Termux:
+   ```sh
+   pkg install openssh python
+   pip install wakeonlan       # provides the "wakeonlan" command the app uses
+   passwd                      # set a password (used once, for setup)
+   sshd                        # starts the SSH server on port 8022
+   whoami                      # your user name, e.g. u0_a123
    ```
-2. Clone this repo, then run:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\install.ps1
-   ```
-   This build needs the **.NET 10 Desktop Runtime** on that PC (`winget install Microsoft.DotNet.DesktopRuntime.10`).
-
----
-
-## First run on a new device
-
-1. **Add your PC.** The app starts with an empty list. Click **Add PC** and fill in:
-   - **Name in Moonlight**: pick from the list of PCs paired in Moonlight. It must match the name Moonlight shows exactly.
-   - **Tailscale address**: the gaming PC's 100.x.y.z IP (or MagicDNS name).
-   - **Apps**: e.g. `Desktop, Steam Big Picture`. The first one is what one click streams.
-   - **Stream quality**: a preset, or *Default* to use Moonlight's own settings.
-   - **MAC address**: the PC's network card, e.g. `AA-BB-CC-DD-EE-FF`. With the PC on and you on its home network, press **Detect**. If you leave it empty, the app fills it in by itself the first time it sees the PC online at home.
-   - **Wake it from away through a relay** (optional): the relay's Tailscale IP, SSH port (8022 for Termux) and user.
-2. **Set up passwordless wake**: right-click the PC → *Set up passwordless wake…* and enter the relay password once. **Do this on every device**, because each one has its own wake key. The key is pinned on the relay so it can only send the wake signal for that PC. Until you do this, waking from away opens an ssh window that asks for the password.
-
-> **Upgrading from v1.0?** Your old wake command (`ssh -p … user@relay wakeonlan <MAC>`) is converted automatically into these fields on first start, and a backup is saved as `config.json.v1.bak`. Run *Set up passwordless wake* once more, because v1.1 uses its own dedicated key.
-3. **Start with Windows**: turn it on under *Settings* if you want the app in the tray at sign-in.
-4. **Transparent taskbar** (optional): install TranslucentTB, then flip the switch. To hide TranslucentTB's own tray icon, add `"hide_tray": true,` to
-   `%LOCALAPPDATA%\Packages\28017CharlesMilette.TranslucentTB_v826wp6bftszj\RoamingState\settings.json`.
-
-Settings are saved in `%APPDATA%\MoonlightTailscale\config.json`. To set up another device with the same PCs, copy that file to the same place on the new device before opening the app.
+3. Test it from your laptop: `ssh -p 8022 <user>@<relay-tailscale-ip> wakeonlan <MAC>`
+4. Keep Termux running in the background, and turn off battery optimisation for Termux and Tailscale so Android doesn't stop them.
 
 ---
 
 ## Updating and uninstalling
 
-- **Update**: from v1.3, press **Update to vX** in Settings › Updates. Otherwise download the latest release and run `Install.cmd` again (or `git pull` + `install.ps1`). Your settings are kept.
+- **Update**: when a new version is out, *Settings › Updates* shows **Update to vX**. One click downloads it, checks it, installs it and reopens the app. Your PCs and settings are kept. (Versions before v1.3: download the new zip and run `Install.cmd` again.)
 - **Uninstall**:
-  1. Right-click the tray icon → **Exit**.
-  2. Turn off *Start with Windows* first, or delete the `MoonlightTailscale` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
-  3. Delete `%LOCALAPPDATA%\Programs\MoonlightTailscale`, `%APPDATA%\MoonlightTailscale` and the two shortcuts.
+  1. Turn off **Start with Windows** in the app, then right-click the tray icon › **Exit**.
+  2. Delete `%LOCALAPPDATA%\Programs\MoonlightTailscale`, `%APPDATA%\MoonlightTailscale`, `%LOCALAPPDATA%\MoonlightTailscale` and the two shortcuts.
+
+Settings live in `%APPDATA%\MoonlightTailscale\config.json`. To set up another laptop with the same PCs, copy that file to the same place there before opening the app.
+
+> **Upgrading from v1.0?** Your old wake command is converted into the new fields automatically (a backup is saved as `config.json.v1.bak`). Run *Set up passwordless wake* once more.
 
 ---
 
 ## Troubleshooting
 
-Helping someone else? Ask them to press **Copy diagnostics** (Settings › Configuration and troubleshooting) and paste it to you. It lists versions, Tailscale and relay status, each PC's connection and recent activity. IP and MAC addresses are partly hidden, the tailnet and Windows user names are removed, and it never includes keys or passwords.
+**Getting help from someone?** Press **Copy diagnostics** (*Settings › Configuration and troubleshooting*) and paste the result to them. It shows versions, Tailscale and relay status, each PC's connection and recent activity, with addresses partly hidden and no passwords or keys.
 
 | Problem | Fix |
 | --- | --- |
-| PC shows **Offline**, but it's on | Make sure Sunshine is running and the address is the PC's Tailscale IP. Use *Test network*: port 47989 should be open. |
-| **On Tailscale · Sunshine not responding** | The PC is awake but Sunshine isn't ready (or is blocked by the firewall). Wait or restart Sunshine. |
-| Wake does nothing | Check the relay is **Online** in the Connection card, run the wake command by hand, and check Wake-on-LAN in the BIOS and adapter settings. |
-| Moonlight opens but says the host isn't found | The PC name must match Moonlight exactly, and this device must be paired with the PC. |
-| Wake keeps asking for a password | Run *Set up passwordless wake…* on this device. |
+| *"Windows protected your PC"* when installing | Click **More info › Run anyway** (the app isn't code-signed). |
+| PC shows **Offline**, but it's on | Make sure Sunshine is running and the address is the PC's Tailscale IP. Right-click › *Test network*: port 47989 should be open. |
+| **On Tailscale · Sunshine not responding** | The PC is awake but Sunshine isn't ready yet (or the firewall blocks it). Wait a bit or restart Sunshine. |
+| Wake does nothing | Check the relay shows **Online** in *Connection*, try the `ssh … wakeonlan` command by hand, and check the [Wake-on-LAN settings](#gaming-pc-wake-on-lan). |
+| **Detect** can't find the MAC | The PC must be on and your laptop on the same home network (not a guest network or mobile hotspot). |
+| Moonlight opens but can't find the host | The PC name must match Moonlight exactly, and this laptop must be paired with the PC in Moonlight. |
+| Wake keeps asking for a password | Right-click the PC › *Set up passwordless wake…* on this laptop. |
 | "The relay's identity changed" | You reinstalled Termux or replaced the relay. Delete `%LOCALAPPDATA%\MoonlightTailscale\known_hosts` and try again. |
-| Wake works away but not at home | Check *View details › Home network*: the app learns the PC's LAN address the first time Tailscale connects to it directly. |
-| "Moonlight wasn't found" | *Settings → Moonlight → Browse…* and pick `Moonlight.exe`. |
+| Stream stutters away from home | The PC card shows *Relayed* or high ms: lower *Stream quality away* (e.g. *Balanced* or *Battery saver*). |
+| "Moonlight wasn't found" | *Settings › Moonlight › Browse…* and pick `Moonlight.exe`. |
+| Old icon still showing after an update | Windows caches icons; it updates by itself, or after signing out and in. |
 
 ---
 
-## Security
+## Privacy and security
 
-- **No commands from settings are ever run.** Wake settings are separate fields (relay, port, user, MAC), each checked against a strict pattern, and passed to `ssh.exe` / `Moonlight.exe` as separate arguments. The relay only ever receives `wakeonlan <MAC>`.
-- **Hardened ssh**: `-F none` (your own ssh config is ignored), a dedicated key (never your personal `id_ed25519`), batch mode, no forwarding, and the relay's identity remembered in the app's own `known_hosts`.
-- **On the relay**, the key is added as `restrict,command="wakeonlan <MAC>"`, so it can't open a shell.
-- **Local wake** is a plain UDP broadcast on your LAN. Nothing listens on the network, and the only outside request is the optional daily update check (GitHub's releases API).
-- Releases are built by GitHub Actions pinned to exact commits and ship `SHA256SUMS.txt`, so you can check a download with `Get-FileHash`.
+- **Nothing is sent anywhere** except to your own devices over Tailscale, plus a once-a-day check of this page's GitHub releases for updates (you can turn it off).
+- **Updates are verified**: the app only downloads from this repository's releases and checks every download against the release's SHA-256 checksums before installing.
+- **No commands from settings are ever run.** Wake settings are separate, strictly checked fields; the relay only ever receives `wakeonlan <MAC>`.
+- **Locked-down SSH**: a dedicated key just for waking (never your personal key), your own SSH config ignored, no forwarding, and the relay's identity remembered. On the relay the key is limited to `restrict,command="wakeonlan <MAC>"`, so it can't open a shell.
+- **Moonlight settings**: only the stream settings are read and written; Moonlight's pairing keys are never touched.
+- Releases are built by GitHub Actions pinned to exact commits.
 
 For a company deployment (central config, per-user access, audit log), see [MoonlightxTailscaleEnterprise](https://github.com/CICO224/moonlightxtailscaleenterprise).
 
 ---
 
-## Building and testing
+## For developers
+
+<details>
+<summary><b>Build, test and release</b></summary>
+
+Build from source (needs the .NET 10 SDK, no admin needed):
 
 ```powershell
-dotnet test MoonlightTailscale.slnx      # 56 unit tests: migration, ssh args, presets, wake packet, home-network detection, updates
-powershell -File .\package.ps1           # → artifacts\MoonlightTailscale-x64.zip + .sha256
-powershell -File .\install.ps1           # build and install on this PC
+Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile dotnet-install.ps1
+.\dotnet-install.ps1 -Channel 10.0 -InstallDir "$env:LOCALAPPDATA\Microsoft\dotnet-sdk" -NoPath
+
+dotnet test MoonlightTailscale.slnx                         # 96 unit tests
+powershell -ExecutionPolicy Bypass -File .\install.ps1      # build and install on this PC (needs the .NET 10 Desktop Runtime)
+powershell -File .\package.ps1                              # self-contained zip in artifacts\ (add -Arch arm64 for ARM)
+powershell -File .\tools\make-icon.ps1                      # regenerate app.ico
 ```
 
----
-
-## Publishing a new release (maintainer)
-
-Push a version tag. GitHub Actions then builds both zips and attaches them to a new release:
+Release: bump `<Version>` in `MoonlightTailscale.csproj`, then push a tag. GitHub Actions builds both zips, `SHA256SUMS.txt` and the release.
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag -a v1.5.0 -m "v1.5.0"
+git push origin v1.5.0
 ```
+</details>
 
-To build the zips locally instead, run `.\package.ps1` (add `-Arch arm64` for ARM). They're saved in `artifacts\`.
-
----
-
-## Project layout
+<details>
+<summary><b>Project layout</b></summary>
 
 ```
-src/MoonlightTailscale/   C# / WPF app (.NET 10, Windows 11 Fluent theme)
-  AppController.cs        status polling, wake, stream, settings (runs while in the tray)
-  MainWindow.xaml(.cs)    main window (created when opened, destroyed when closed)
-  Services.cs             Tailscale, Moonlight presets, hardened ssh wake, local Wake-on-LAN, updates
-  Validation.cs           strict checks for everything that reaches a command line
-  Config.cs               settings file + v1.0 migration (%APPDATA%\MoonlightTailscale\config.json)
-tests/                    xUnit tests
-.github/workflows/        CI on every push; release zips + checksums when a v* tag is pushed
-install.ps1               build from source and install on this PC
-package.ps1               build a portable, self-contained zip for other PCs
-setup.ps1                 installer used by both (and by Install.cmd in the zip)
-tools/make-icon.ps1       regenerates app.ico
+src/MoonlightTailscale/
+  AppController.cs           status polling, wake, stream, notifications (keeps running in the tray)
+  MainWindow.xaml(.cs)       dashboard (created when opened, destroyed when closed)
+  HostDialog.xaml(.cs)       add / edit a PC
+  MoonlightSettings*.cs      read and write Moonlight's own stream settings
+  Services.cs                Tailscale, Moonlight, hardened SSH wake, local Wake-on-LAN, MAC detection, updates
+  Diagnostics.cs             "Copy diagnostics" report with redaction
+  Validation.cs              strict checks for everything that reaches a command line
+  Config.cs                  settings file and migrations
+tests/                       xUnit tests
+.github/workflows/           CI on every push; release zips + checksums for v* tags
+install.ps1 / package.ps1    build from source / build the release zip
+setup.ps1                    installer (used by Install.cmd and the in-app updater)
+tools/make-icon.ps1          draws app.ico
 ```
+</details>
 
 ## License
 
