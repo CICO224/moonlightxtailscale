@@ -13,13 +13,22 @@ $dest = Join-Path $env:LOCALAPPDATA 'Programs\MoonlightTailscale'
 $exe = Join-Path $dest 'MoonlightTailscale.exe'
 
 # Stop a running copy so the files can be replaced.
-Get-Process MoonlightTailscale -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep -Milliseconds 500
+# Windows keeps the .exe locked for a moment after the process ends, so wait for it to exit fully.
+Get-Process MoonlightTailscale -ErrorAction SilentlyContinue | ForEach-Object {
+    try { $_.Kill() } catch { }
+    [void]$_.WaitForExit(10000)
+}
 
 New-Item -ItemType Directory -Force $dest | Out-Null
 if ((Resolve-Path $Source).Path -ne (Resolve-Path $dest).Path) {
-    Get-ChildItem $Source -File | Where-Object { $_.Extension -in '.exe', '.dll', '.json', '.pdb' } |
-        Copy-Item -Destination $dest -Force
+    $files = Get-ChildItem $Source -File | Where-Object { $_.Extension -in '.exe', '.dll', '.json', '.pdb' }
+    for ($try = 1; ; $try++) {
+        try { $files | Copy-Item -Destination $dest -Force -ErrorAction Stop; break }
+        catch {
+            if ($try -ge 20) { throw }   # still locked after ~10 seconds
+            Start-Sleep -Milliseconds 500
+        }
+    }
 }
 
 # Start Menu + Desktop shortcuts.

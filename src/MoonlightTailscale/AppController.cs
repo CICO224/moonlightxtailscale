@@ -202,14 +202,15 @@ public sealed class AppController
         PrimaryAction(h);
     }
 
-    public void PrimaryAction(HostViewModel h)
+    public void PrimaryAction(HostViewModel h) => _ = PrimaryActionAsync(h);
+
+    private async Task PrimaryActionAsync(HostViewModel h)
     {
+        // Tailscale off on this device: switch it on and carry on, instead of asking first.
         if (Tailscale != null && !Tailscale.Connected)
         {
-            var r = Ask("Tailscale isn't connected, so your PC can't be reached.\n\nConnect Tailscale now?",
-                MessageDialogButtons.YesNo, MessageDialogIcon.Question);
-            if (r) _ = ConnectTailscaleAsync();
-            return;
+            if (!await ConnectTailscaleAsync()) return;
+            await RefreshAsync(); // is the PC already on?
         }
         if (h.Pending != null) return;
         if (h.State == HostState.Online) StartStream(h, h.Config.DefaultApp);
@@ -242,6 +243,7 @@ public sealed class AppController
     /// </summary>
     public async Task WakeAsync(HostViewModel h, bool stream, string app)
     {
+        if (Tailscale != null && !Tailscale.Connected && !await ConnectTailscaleAsync()) return;
         var w = h.Config.Wake;
         if (!w.IsConfigured)
         {
@@ -336,23 +338,55 @@ public sealed class AppController
             MessageDialogButtons.Ok, ok ? MessageDialogIcon.Information : MessageDialogIcon.Warning);
     }
 
-    public async Task ConnectTailscaleAsync()
+    private Task<bool>? _connecting;
+
+    /// <summary>Turns Tailscale on (on this device) and waits until it's connected. True when connected.</summary>
+    public async Task<bool> ConnectTailscaleAsync()
     {
-        if (Tailscale is { Installed: false })
+        if (_connecting != null) return await _connecting; // a second click joins the first attempt
+        _connecting = ConnectCoreAsync();
+        try { return await _connecting; }
+        finally { _connecting = null; }
+    }
+
+    private async Task<bool> ConnectCoreAsync()
+    {
+        var before = await MoonlightTailscale.Tailscale.GetStatusAsync();
+        if (!before.Installed)
         {
             Process.Start(new ProcessStartInfo("https://tailscale.com/download/windows") { UseShellExecute = true });
-            return;
+            return false;
         }
+        if (before.Connected) return true;
+        if (!TailscaleCanConnectAlone(before.BackendState))
+        {
+            Log("Tailscale needs you to sign in. Opening it…");
+            MoonlightTailscale.Tailscale.OpenGui();
+            return false;
+        }
+
         Log("Connecting Tailscale…");
         var r = await MoonlightTailscale.Tailscale.UpAsync();
-        if (r.ExitCode != 0)
+        for (var i = 0; i < 15; i++) // "up" returns before the tunnel is ready
         {
-            Log("Couldn't connect from here — opening the Tailscale app");
-            MoonlightTailscale.Tailscale.OpenGui();
+            var s = await MoonlightTailscale.Tailscale.GetStatusAsync();
+            if (s.Connected)
+            {
+                Tailscale = s;
+                Log("Tailscale connected");
+                _ = RefreshAsync();
+                return true;
+            }
+            if (r.ExitCode != 0) break;
+            await Task.Delay(1000);
         }
-        else Log("Tailscale connected");
-        await RefreshAsync();
+        Log("Couldn't connect Tailscale from here. Opening the Tailscale app");
+        MoonlightTailscale.Tailscale.OpenGui();
+        return false;
     }
+
+    /// <summary>"Stopped" (switched off) can be turned on here; "NeedsLogin" and the like need the person.</summary>
+    public static bool TailscaleCanConnectAlone(string backendState) => backendState is "Stopped" or "Starting";
 
     public void AddHost(HostConfig cfg)
     {

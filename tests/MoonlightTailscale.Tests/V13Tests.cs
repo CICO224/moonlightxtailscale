@@ -79,3 +79,16 @@ public class DiagnosticsTests
     public void Leaves_normal_text_alone() =>
         Assert.Equal("Moonlight 6.1.0 · 4 ms", Diagnostics.Redact("Moonlight 6.1.0 · 4 ms", "bob"));
 }
+
+public class AutoConnectTests
+{
+    [Theory]
+    [InlineData("Stopped", true)]      // switched off: the app can turn it on
+    [InlineData("Starting", true)]
+    [InlineData("NeedsLogin", false)]  // signed out: only the person can sign in
+    [InlineData("NeedsMachineAuth", false)]
+    [InlineData("NotRunning", false)]
+    [InlineData("Running", false)]
+    public void Only_turns_on_tailscale_when_it_can(string state, bool expected) =>
+        Assert.Equal(expected, AppController.TailscaleCanConnectAlone(state));
+}

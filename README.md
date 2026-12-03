@@ -15,7 +15,7 @@ A small Windows app that wakes your gaming PC and starts a Moonlight stream with
 - **Moonlight settings in the app**: **Settings → Moonlight → Settings** changes Moonlight's own resolution, frame rate, bitrate, display mode, codec, audio and controller options without opening Moonlight. Only those values are touched; pairing keys are never read.
 - **Taskbar shortcuts**: right-click the app's taskbar or Start icon → **Wake & stream &lt;PC&gt;**.
 - **Right-click a PC** (or `···`) for: stream another app, Wake PC, Test network, View details, Set up passwordless wake, Edit and Remove.
-- **Connection**: shows whether Tailscale is connected (with a Connect button) and whether the wake relay is online.
+- **Connection**: shows whether Tailscale is connected (with a Connect button) and whether the wake relay is online. If Tailscale is switched off on this device when you click *Wake & stream*, the app turns it on and carries on (if you're signed out, it opens Tailscale so you can sign in).
 - **Tray app**: lives in the system tray (about 10 MB of memory there), with optional **Start with Windows** and a daily **update check**. **Update to vX** downloads the new version, checks it against the release's SHA-256 checksums, installs it and reopens the app.
 - **Transparent taskbar** (optional): turns TranslucentTB on and off from the app.
 

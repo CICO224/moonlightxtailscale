@@ -412,7 +412,8 @@ public partial class MainWindow : Window
         try
         {
             await Updates.InstallAsync(u, progress);
-            // The installer closes this app in a moment.
+            // Close cleanly (removes the tray icon); the installer waits for this, then installs and reopens the app.
+            App.Current.ExitApp();
         }
         catch (Exception ex)
         {
