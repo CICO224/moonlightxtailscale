@@ -14,8 +14,8 @@ public class HomeAwayTests
         var pc = Pc(StreamPresets.Balanced, StreamPresets.BatterySaver);
         Assert.Equal(StreamPresets.BatterySaver, pc.PresetFor(true));
         Assert.Equal(StreamPresets.Balanced, pc.PresetFor(false));
-        Assert.Contains("--720", Moonlight.StreamArgs(pc, "Desktop", atHome: true));
-        Assert.Contains("--1080", Moonlight.StreamArgs(pc, "Desktop", atHome: false));
+        Assert.Contains("--720", Moonlight.StreamArgs(pc, "Desktop", (1920, 1080, 60), atHome: true));
+        Assert.Contains("--1080", Moonlight.StreamArgs(pc, "Desktop", (1920, 1080, 60), atHome: false));
     }
 
     [Fact]

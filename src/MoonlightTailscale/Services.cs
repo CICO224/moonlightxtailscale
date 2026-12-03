@@ -196,13 +196,31 @@ public static class Moonlight
     public const int SunshinePort = 47989;
 
     /// <summary>Command-line options for a quality preset (Moonlight 5+). Default adds nothing.</summary>
+    /// <remarks>
+    /// Battery saver and Balanced keep this screen's shape (a 16:10 laptop gets 1920x1200, not 1920x1080), so a
+    /// host streaming from a virtual display is asked for a mode that matches the client.
+    /// </remarks>
     public static List<string> PresetArgs(string preset, (int Width, int Height, int Hz)? screen = null) => preset switch
     {
-        StreamPresets.BatterySaver => new() { "--720", "--fps", "30", "--bitrate", "5000" },
-        StreamPresets.Balanced => new() { "--1080", "--fps", "60", "--bitrate", "20000" },
+        StreamPresets.BatterySaver => FittedArgs(screen ?? Display.Primary(), 1280, 720, "--720", "30", "5000"),
+        StreamPresets.Balanced => FittedArgs(screen ?? Display.Primary(), 1920, 1080, "--1080", "60", "20000"),
         StreamPresets.MaxQuality => MaxQualityArgs(screen ?? Display.Primary()),
         _ => new(),
     };
+
+    /// <summary>
+    /// Scales the screen down to <paramref name="width"/> keeping its shape (never up). Uses the fixed flag when the
+    /// result is plain 16:9 or the screen size is unknown.
+    /// </summary>
+    private static List<string> FittedArgs((int Width, int Height, int Hz) s, int width, int height16x9, string flag, string fps, string bitrate)
+    {
+        List<string> Fixed() => new() { flag, "--fps", fps, "--bitrate", bitrate };
+        if (s.Width < 640 || s.Height < 480) return Fixed();
+        var (w, h) = s.Width <= width ? (s.Width, s.Height) : (width, (int)Math.Round((double)s.Height * width / s.Width));
+        h -= h % 2;
+        if (w == width && h == height16x9) return Fixed();
+        return new() { "--resolution", $"{w}x{h}", "--fps", fps, "--bitrate", bitrate };
+    }
 
     private static List<string> MaxQualityArgs((int Width, int Height, int Hz) s)
     {

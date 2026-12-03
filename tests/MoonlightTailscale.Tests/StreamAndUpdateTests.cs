@@ -12,12 +12,30 @@ public class StreamPresetTests
         Assert.Equal(new[] { "stream", "HOME-PC", "Desktop" }, Moonlight.StreamArgs(Pc(StreamPresets.Default), "Desktop"));
 
     [Fact]
-    public void Battery_saver_and_balanced_use_fixed_settings()
+    public void Battery_saver_and_balanced_keep_fixed_flags_on_16_9_screens()
     {
         Assert.Equal(new[] { "--720", "--fps", "30", "--bitrate", "5000", "stream", "HOME-PC", "Desktop" },
-            Moonlight.StreamArgs(Pc(StreamPresets.BatterySaver), "Desktop"));
+            Moonlight.StreamArgs(Pc(StreamPresets.BatterySaver), "Desktop", (2560, 1440, 144)));
         Assert.Equal(new[] { "--1080", "--fps", "60", "--bitrate", "20000", "stream", "HOME-PC", "Desktop" },
-            Moonlight.StreamArgs(Pc(StreamPresets.Balanced), "Desktop"));
+            Moonlight.StreamArgs(Pc(StreamPresets.Balanced), "Desktop", (3840, 2160, 60)));
+    }
+
+    [Fact]
+    public void Battery_saver_and_balanced_match_a_16_10_screen()
+    {
+        Assert.Equal(new[] { "--resolution", "1280x800", "--fps", "30", "--bitrate", "5000", "stream", "HOME-PC", "Desktop" },
+            Moonlight.StreamArgs(Pc(StreamPresets.BatterySaver), "Desktop", (1920, 1200, 60)));
+        Assert.Equal(new[] { "--resolution", "1920x1200", "--fps", "60", "--bitrate", "20000", "stream", "HOME-PC", "Desktop" },
+            Moonlight.StreamArgs(Pc(StreamPresets.Balanced), "Desktop", (1920, 1200, 60)));
+        Assert.Equal(new[] { "--resolution", "1920x1200", "--fps", "60", "--bitrate", "20000", "stream", "HOME-PC", "Desktop" },
+            Moonlight.StreamArgs(Pc(StreamPresets.Balanced), "Desktop", (2560, 1600, 165)));
+    }
+
+    [Fact]
+    public void Balanced_never_upscales_and_falls_back_when_screen_unknown()
+    {
+        Assert.Contains("1366x768", Moonlight.StreamArgs(Pc(StreamPresets.Balanced), "Desktop", (1366, 768, 60)));
+        Assert.Contains("--1080", Moonlight.StreamArgs(Pc(StreamPresets.Balanced), "Desktop", (0, 0, 0)));
     }
 
     [Fact]

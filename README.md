@@ -50,7 +50,7 @@ You don't need it if you only ever stream at home with the PC already on; Moonli
 | --- | --- |
 | **One-click wake & stream** | Wakes the PC if needed, waits for it, then starts the stream. |
 | **Wakes from anywhere** | At home it wakes the PC directly; away it goes through a relay device on your home network. |
-| **Home and away quality** | Pick a quality for home and one for away (*Battery saver* 720p30, *Balanced* 1080p60, *Max quality* = your screen, or Moonlight's own settings). The app notices where you are and switches by itself. |
+| **Home and away quality** | Pick a quality for home and one for away (*Battery saver* 720p30, *Balanced* 1080p60 (both shaped to your screen, so a 16:10 laptop gets 1920×1200), *Max quality* = your screen, or Moonlight's own settings). The app notices where you are and switches by itself. |
 | **Connection quality** | Each PC shows how it's connected and how fast, e.g. *Home network · 4 ms* or *Relayed via SIN · 85 ms · may stutter*. |
 | **"PC is ready" notification** | Also when the PC was turned on some other way. Click it to open the app. |
 | **Moonlight settings, built in** | Change Moonlight's resolution, frame rate, bitrate, codec, audio and controller options without opening Moonlight. |

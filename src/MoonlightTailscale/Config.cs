@@ -36,8 +36,8 @@ public static class StreamPresets
 
     public static string Describe(string preset) => preset switch
     {
-        BatterySaver => "720p · 30 fps · 5 Mbps: saves battery and data",
-        Balanced => "1080p · 60 fps · 20 Mbps",
+        BatterySaver => "720p, shaped to this screen · 30 fps · 5 Mbps: saves battery and data",
+        Balanced => "1080p, shaped to this screen · 60 fps · 20 Mbps",
         MaxQuality => "This screen's resolution and refresh rate · 80 Mbps",
         _ => "Uses Moonlight's own settings",
     };
