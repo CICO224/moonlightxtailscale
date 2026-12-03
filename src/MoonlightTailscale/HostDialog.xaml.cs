@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -47,6 +48,7 @@ public partial class HostDialog : Window
         }
 
         MacBox.Text = w.Mac;
+        _lanAddress = existing?.LanAddress;
         UseRelayBox.IsChecked = w.HasRelay;
         RelayHostBox.Text = w.RelayHost;
         RelayPortBox.Text = w.HasRelay ? w.RelayPort.ToString() : "22";
@@ -94,6 +96,33 @@ public partial class HostDialog : Window
         }
     }
 
+    private string? _lanAddress;
+
+    private async void DetectMac_Click(object sender, RoutedEventArgs e)
+    {
+        DetectMacButton.IsEnabled = false;
+        var oldHint = MacHint.Text;
+        MacHint.ClearValue(TextBlock.ForegroundProperty);
+        MacHint.Text = "Looking for the PC on your network…";
+        try
+        {
+            var (mac, lan, error) = await HomeNetwork.DetectMacAsync(AddressBox.Text.Trim(), _lanAddress);
+            if (mac != null)
+            {
+                MacBox.Text = mac;
+                _lanAddress = lan;
+                MacHint.Text = $"Found it: {mac} (the PC is at {lan} on your home network).";
+            }
+            else
+            {
+                MacHint.Text = error;
+                MacHint.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCriticalBrush");
+            }
+        }
+        catch (Exception ex) { MacHint.Text = $"Couldn't detect it: {ex.Message}"; }
+        finally { DetectMacButton.IsEnabled = true; if (MacHint.Text.Length == 0) MacHint.Text = oldHint; }
+    }
+
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         var apps = AppsBox.Text.Split(',').Select(a => a.Trim()).Where(a => a.Length > 0).Distinct().ToList();
@@ -115,6 +144,7 @@ public partial class HostDialog : Window
             Preset = PresetBox.SelectedItem as string ?? StreamPresets.Default,
             HomePreset = SelectedHomePreset,
             Wake = wake,
+            LanAddress = _lanAddress ?? "",
         };
 
         var errors = Validation.ValidateHost(cfg);

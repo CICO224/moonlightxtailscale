@@ -410,6 +410,53 @@ public static class HomeNetwork
     public static bool IsAtHome(HostConfig host, PeerInfo? peer) =>
         (peer?.Online == true && LanIpFromCurAddr(peer.CurAddr) != null) || IsOnSameLan(host.LanAddress);
 
+    [DllImport("iphlpapi.dll", ExactSpelling = true)]
+    private static extern int SendARP(uint destIp, uint srcIp, byte[] macAddr, ref int physAddrLen);
+
+    /// <summary>Asks the local network for the network card address (MAC) of a device on it. Null if it doesn't answer or isn't on this network.</summary>
+    public static string? MacFor(string? lanIp)
+    {
+        if (!IPAddress.TryParse(lanIp, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork || !IsOnSameLan(lanIp)) return null;
+        var mac = new byte[6];
+        var len = mac.Length;
+        try
+        {
+            if (SendARP(BitConverter.ToUInt32(ip.GetAddressBytes(), 0), 0, mac, ref len) != 0 || len != 6) return null;
+        }
+        catch { return null; }
+        return FormatMac(mac);
+    }
+
+    /// <summary>"AA-BB-CC-DD-EE-FF", or null for empty / broadcast addresses.</summary>
+    public static string? FormatMac(byte[] mac) =>
+        mac.Length != 6 || mac.All(b => b == 0) || mac.All(b => b == 0xFF) ? null : string.Join('-', mac.Select(b => b.ToString("X2")));
+
+    /// <summary>
+    /// Finds the PC's MAC address. Works when the PC is on and this device is on the same home network.
+    /// Returns the MAC, the PC's LAN address, and a message to show when it fails.
+    /// </summary>
+    public static async Task<(string? Mac, string? Lan, string Error)> DetectMacAsync(string tailscaleAddress, string? knownLan)
+    {
+        var lan = IsOnSameLan(knownLan) ? knownLan : null;
+        if (lan == null)
+        {
+            if (!Validation.IsHost(tailscaleAddress)) return (null, null, "Enter the PC's Tailscale address first.");
+            // A little traffic makes Tailscale pick the direct (LAN) path, which reveals the PC's LAN address.
+            await Net.TcpProbeAsync(tailscaleAddress, Moonlight.SunshinePort, 1500);
+            var ts = await Tailscale.GetStatusAsync();
+            var peer = ts.FindPeer(tailscaleAddress);
+            if (peer == null) return (null, null, "That PC isn't in your tailnet. Check the Tailscale address.");
+            if (!peer.Online) return (null, null, "The PC is off. Turn it on, then try again.");
+            lan = LanIpFromCurAddr(peer.CurAddr);
+            if (lan == null || !IsOnSameLan(lan))
+                return (null, null, "This only works on the PC's home network. Connect this device to the same network (Wi-Fi or cable) and try again.");
+        }
+        var mac = await Task.Run(() => MacFor(lan));
+        return mac == null
+            ? (null, lan, $"The PC ({lan}) didn't answer. Make sure it's on, then try again.")
+            : (mac, lan, "");
+    }
+
     public static bool IsOnSameLan(string? lanAddress) =>
         IPAddress.TryParse(lanAddress, out var target) &&
         LocalSubnets().Any(s => SameSubnet(s.Addr.Address, target, s.Addr.IPv4Mask));
@@ -432,6 +479,8 @@ public static class WakeClient
     public static string PublicKeyPath => KeyPath + ".pub";
     public static string KnownHostsPath => Path.Combine(ConfigStore.LocalFolder, "known_hosts");
     public static bool HasKey => File.Exists(KeyPath) && File.Exists(PublicKeyPath);
+
+    public static string SshPath => Exe("ssh.exe");
 
     private static string Exe(string name) =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "OpenSSH", name) is var p && File.Exists(p) ? p : name;
@@ -544,7 +593,8 @@ public static class Updates
 
     public static Version Current => typeof(Updates).Assembly.GetName().Version ?? new Version(1, 0, 0);
 
-    public sealed record Release(Version Version, string Tag, string Url);
+    /// <param name="Assets">Downloadable files by name (e.g. MoonlightTailscale-x64.zip → download URL).</param>
+    public sealed record Release(Version Version, string Tag, string Url, IReadOnlyDictionary<string, string>? Assets = null);
 
     public static Version? ParseTag(string? tag)
     {
@@ -566,13 +616,100 @@ public static class Updates
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("MoonlightTailscale-update-check");
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-            using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest"));
-            var tag = doc.RootElement.GetProperty("tag_name").GetString();
-            var url = doc.RootElement.TryGetProperty("html_url", out var u) ? u.GetString() : null;
-            var v = ParseTag(tag);
-            return v == null ? null : new Release(v, tag!, url ?? ReleasesUrl);
+            return ParseRelease(await http.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest"));
         }
         catch { return null; }
+    }
+
+    /// <summary>Parses GitHub's release JSON. Only assets served from this repo's release downloads are kept.</summary>
+    public static Release? ParseRelease(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var tag = root.GetProperty("tag_name").GetString();
+        var url = root.TryGetProperty("html_url", out var u) ? u.GetString() : null;
+        var v = ParseTag(tag);
+        if (v == null) return null;
+        var assets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var prefix = $"https://github.com/{Repo}/releases/download/";
+        if (root.TryGetProperty("assets", out var list) && list.ValueKind == JsonValueKind.Array)
+            foreach (var a in list.EnumerateArray())
+            {
+                var name = a.TryGetProperty("name", out var n) ? n.GetString() : null;
+                var dl = a.TryGetProperty("browser_download_url", out var d) ? d.GetString() : null;
+                if (name != null && dl != null && dl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) assets[name] = dl;
+            }
+        return new Release(v, tag!, url ?? ReleasesUrl, assets);
+    }
+
+    /// <summary>The zip for this PC's processor.</summary>
+    public static string ZipName => $"MoonlightTailscale-{(RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64")}.zip";
+
+    /// <summary>Finds a file's hash in a SHA256SUMS.txt ("&lt;hex&gt;  &lt;name&gt;" per line, as made by sha256sum).</summary>
+    public static string? HashFor(string sums, string fileName)
+    {
+        foreach (var line in sums.Split('\n'))
+        {
+            var parts = line.Trim().Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 2 && parts[1].TrimStart('*').Trim().Equals(fileName, StringComparison.OrdinalIgnoreCase) &&
+                parts[0].Length == 64 && parts[0].All(Uri.IsHexDigit))
+                return parts[0].ToLowerInvariant();
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Downloads the release zip, checks it against the release's SHA256SUMS.txt, unpacks it and starts its
+    /// installer (which closes this app, installs, and opens the new version). Throws with a readable message on failure.
+    /// </summary>
+    public static async Task InstallAsync(Release r, IProgress<string>? progress = null)
+    {
+        var dir = await DownloadAndVerifyAsync(r, progress);
+        progress?.Report("Installing…");
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = dir,
+        };
+        foreach (var a in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(dir, "setup.ps1"), "-Source", dir }) psi.ArgumentList.Add(a);
+        Process.Start(psi); // the installer stops this app, copies the new files and starts the new version
+    }
+
+    /// <summary>Downloads and checks the release; returns the folder with the unpacked files. Installs nothing.</summary>
+    public static async Task<string> DownloadAndVerifyAsync(Release r, IProgress<string>? progress = null)
+    {
+        var zipName = ZipName;
+        if (r.Assets == null || !r.Assets.TryGetValue(zipName, out var zipUrl) || !r.Assets.TryGetValue("SHA256SUMS.txt", out var sumsUrl))
+            throw new InvalidOperationException($"{r.Tag} has no {zipName} to install automatically.");
+
+        var work = Path.Combine(Path.GetTempPath(), "MoonlightTailscale-update", r.Tag);
+        if (Directory.Exists(work)) Directory.Delete(work, true);
+        Directory.CreateDirectory(work);
+
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("MoonlightTailscale-updater");
+        progress?.Report("Checking the download…");
+        var expected = HashFor(await http.GetStringAsync(sumsUrl), zipName)
+            ?? throw new InvalidOperationException("The release's checksum list doesn't include this download.");
+
+        progress?.Report($"Downloading {r.Tag}…");
+        var zipPath = Path.Combine(work, zipName);
+        await using (var src = await http.GetStreamAsync(zipUrl))
+        await using (var dst = File.Create(zipPath))
+            await src.CopyToAsync(dst);
+
+        string actual;
+        await using (var f = File.OpenRead(zipPath))
+            actual = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(f)).ToLowerInvariant();
+        if (actual != expected)
+            throw new InvalidOperationException("The download doesn't match its checksum, so it wasn't installed. Try again later.");
+
+        var dir = Path.Combine(work, "files");
+        System.IO.Compression.ZipFile.ExtractToDirectory(zipPath, dir);
+        if (!File.Exists(Path.Combine(dir, "setup.ps1")) || !File.Exists(Path.Combine(dir, "MoonlightTailscale.exe")))
+            throw new InvalidOperationException("The download is missing its installer.");
+        return dir;
     }
 }
 

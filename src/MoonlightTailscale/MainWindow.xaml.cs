@@ -365,7 +365,7 @@ public partial class MainWindow : Window
         if (_c.AvailableUpdate is { } u)
         {
             UpdateCaption.Text = $"{u.Tag} is available (you have {current})";
-            UpdateButton.Content = $"Get {u.Tag}";
+            UpdateButton.Content = $"Update to {u.Tag}";
             UpdateButton.SetResourceReference(StyleProperty, "AccentButtonStyle");
             return;
         }
@@ -380,7 +380,7 @@ public partial class MainWindow : Window
     {
         if (_c.AvailableUpdate is { } u)
         {
-            Process.Start(new ProcessStartInfo(u.Url) { UseShellExecute = true });
+            await InstallUpdateAsync(u);
             return;
         }
         _checkingUpdates = true;
@@ -393,6 +393,53 @@ public partial class MainWindow : Window
         SyncUpdates();
         if (latest == null) _c.Log("Couldn't reach GitHub to check for updates");
         else if (_c.AvailableUpdate == null) _c.Log($"You're on the latest version (v{Updates.Current.ToString(3)})");
+    }
+
+    private async Task InstallUpdateAsync(Updates.Release u)
+    {
+        if (_c.Hosts.Any(h => h.Pending != null))
+        {
+            MessageDialog.Show(this, "Update", "A PC is still waking up. Update once it's done.", MessageDialogButtons.Ok, MessageDialogIcon.Information);
+            return;
+        }
+        if (!MessageDialog.Show(this, $"Update to {u.Tag}",
+                $"Download {u.Tag} from GitHub, check it, and install it?\n\nThe app closes and reopens on the new version. Your PCs and settings are kept.",
+                MessageDialogButtons.YesNo, MessageDialogIcon.Question))
+            return;
+
+        UpdateButton.IsEnabled = false;
+        var progress = new Progress<string>(s => { UpdateCaption.Text = s; _c.Log(s); });
+        try
+        {
+            await Updates.InstallAsync(u, progress);
+            // The installer closes this app in a moment.
+        }
+        catch (Exception ex)
+        {
+            UpdateButton.IsEnabled = true;
+            SyncUpdates();
+            _c.Log($"Update failed: {ex.Message}");
+            if (MessageDialog.Show(this, "Update", $"Couldn't update automatically:\n{ex.Message}\n\nOpen the download page instead?",
+                    MessageDialogButtons.YesNo, MessageDialogIcon.Warning))
+                Process.Start(new ProcessStartInfo(u.Url) { UseShellExecute = true });
+        }
+    }
+
+    private async void CopyDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        DiagnosticsButton.IsEnabled = false;
+        try
+        {
+            var report = await Diagnostics.BuildAsync(_c);
+            for (var i = 0; ; i++)
+            {
+                try { Clipboard.SetText(report); break; }
+                catch (System.Runtime.InteropServices.COMException) when (i < 4) { await Task.Delay(100); } // clipboard busy
+            }
+            _c.Log("Diagnostics copied: paste them to whoever is helping you");
+        }
+        catch (Exception ex) { _c.Log($"Couldn't copy diagnostics: {ex.Message}"); }
+        finally { if (IsLoaded) DiagnosticsButton.IsEnabled = true; }
     }
 
     private void AutoUpdateToggle_Click(object sender, RoutedEventArgs e)

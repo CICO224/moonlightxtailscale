@@ -60,9 +60,14 @@ public sealed class AppController
 
     public void Stop() => _timer.Stop();
 
+    /// <summary>The last messages shown in the status bar (for Copy diagnostics). Kept in memory only.</summary>
+    public System.Collections.Generic.List<string> RecentLog { get; } = new();
+
     public void Log(string message)
     {
         LastMessage = $"{DateTime.Now:HH:mm:ss}  {message}";
+        RecentLog.Add(LastMessage);
+        if (RecentLog.Count > 30) RecentLog.RemoveAt(0);
         Message?.Invoke(LastMessage);
     }
 
@@ -100,6 +105,7 @@ public sealed class AppController
                 var before = h.State;
                 h.Update(Tailscale, ports[i] != null, ports[i]);
                 learned |= LearnLanAddress(h);
+                _ = LearnMacAsync(h);
                 // Came online by itself (turned on by hand, another device woke it, back from sleep).
                 // Wakes started here are announced by ProcessPending instead.
                 if (Config.NotifyWhenOnline && h.State == HostState.Online && h.Pending == null &&
@@ -126,6 +132,22 @@ public sealed class AppController
         if (lan == null || lan == h.Config.LanAddress) return false;
         h.Config.LanAddress = lan;
         return true;
+    }
+
+    private readonly System.Collections.Generic.HashSet<HostViewModel> _macTried = new();
+
+    /// <summary>No MAC yet, PC on and we're at home: read it from the network once per session so Wake just works.</summary>
+    private async Task LearnMacAsync(HostViewModel h)
+    {
+        if (!string.IsNullOrWhiteSpace(h.Config.Wake.Mac) || h.State != HostState.Online ||
+            !HomeNetwork.IsOnSameLan(h.Config.LanAddress) || !_macTried.Add(h)) return;
+        var mac = await Task.Run(() => HomeNetwork.MacFor(h.Config.LanAddress));
+        if (mac == null || !Hosts.Contains(h) || !string.IsNullOrWhiteSpace(h.Config.Wake.Mac)) return;
+        h.Config.Wake.Mac = mac;
+        SaveConfig();
+        h.Replace(h.Config);
+        Log($"Found {h.Name}'s network card ({mac}): Wake is set up");
+        HostsChanged?.Invoke();
     }
 
     private void UpdateTrayTooltip()

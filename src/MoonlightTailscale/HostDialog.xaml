@@ -51,8 +51,17 @@
 
         <TextBlock Text="Wake-on-LAN" FontSize="15" FontWeight="SemiBold" Margin="0,4,0,10"/>
         <TextBlock Text="MAC address" Margin="0,0,0,6"/>
-        <TextBox x:Name="MacBox" FontFamily="Cascadia Mono, Consolas"/>
-        <TextBlock Text="The PC's network card, e.g. AA-BB-CC-DD-EE-FF (run 'ipconfig /all' on the PC, 'Physical Address'). Leave empty if you don't need to wake it."
+        <DockPanel>
+          <Button x:Name="DetectMacButton" DockPanel.Dock="Right" Margin="8,0,0,0" Click="DetectMac_Click"
+                  ToolTip="Read it from your network (the PC must be on, and you on its home network)">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE721;" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <TextBlock Text="Detect"/>
+            </StackPanel>
+          </Button>
+          <TextBox x:Name="MacBox" FontFamily="Cascadia Mono, Consolas"/>
+        </DockPanel>
+        <TextBlock x:Name="MacHint" Text="The PC's network card, e.g. AA-BB-CC-DD-EE-FF. With the PC on and you on its home network, press Detect (or it's filled in by itself). Leave empty if you don't need to wake it."
                    Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,14"/>
 
         <CheckBox x:Name="UseRelayBox" Content="Wake it from away through a relay" Checked="UseRelay_Changed" Unchecked="UseRelay_Changed"/>

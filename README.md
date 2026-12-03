@@ -16,7 +16,7 @@ A small Windows app that wakes your gaming PC and starts a Moonlight stream with
 - **Taskbar shortcuts**: right-click the app's taskbar or Start icon → **Wake & stream &lt;PC&gt;**.
 - **Right-click a PC** (or `···`) for: stream another app, Wake PC, Test network, View details, Set up passwordless wake, Edit and Remove.
 - **Connection**: shows whether Tailscale is connected (with a Connect button) and whether the wake relay is online.
-- **Tray app**: lives in the system tray (about 10 MB of memory there), with optional **Start with Windows** and a daily **update check**.
+- **Tray app**: lives in the system tray (about 10 MB of memory there), with optional **Start with Windows** and a daily **update check**. **Update to vX** downloads the new version, checks it against the release's SHA-256 checksums, installs it and reopens the app.
 - **Transparent taskbar** (optional): turns TranslucentTB on and off from the app.
 
 ---
@@ -40,7 +40,7 @@ The laptop can't send a Wake-on-LAN packet to a PC that's switched off on a diff
 1. **Sunshine** installed and running.
 2. **Tailscale** installed and signed in to your tailnet.
 3. **Wake-on-LAN** turned on: in the BIOS/UEFI, and in Windows under *Device Manager → network adapter → Properties → Power Management / Advanced* ("Wake on Magic Packet").
-4. Note its **MAC address** (`ipconfig /all`, "Physical Address") and its **Tailscale IP** (100.x.y.z).
+4. Note its **Tailscale IP** (100.x.y.z). You don't need its **MAC address** if you set it up at home: the app finds it for you (or see `ipconfig /all`, "Physical Address").
 
 ### Wake relay (e.g. an Android phone with Termux)
 1. On the **same home network** as the gaming PC, and always on.
@@ -93,7 +93,7 @@ It installs to `%LOCALAPPDATA%\Programs\MoonlightTailscale`, adds Start Menu and
    - **Tailscale address**: the gaming PC's 100.x.y.z IP (or MagicDNS name).
    - **Apps**: e.g. `Desktop, Steam Big Picture`. The first one is what one click streams.
    - **Stream quality**: a preset, or *Default* to use Moonlight's own settings.
-   - **MAC address**: the PC's network card, e.g. `AA-BB-CC-DD-EE-FF`.
+   - **MAC address**: the PC's network card, e.g. `AA-BB-CC-DD-EE-FF`. With the PC on and you on its home network, press **Detect**. If you leave it empty, the app fills it in by itself the first time it sees the PC online at home.
    - **Wake it from away through a relay** (optional): the relay's Tailscale IP, SSH port (8022 for Termux) and user.
 2. **Set up passwordless wake**: right-click the PC → *Set up passwordless wake…* and enter the relay password once. **Do this on every device**, because each one has its own wake key. The key is pinned on the relay so it can only send the wake signal for that PC. Until you do this, waking from away opens an ssh window that asks for the password.
 
@@ -108,7 +108,7 @@ Settings are saved in `%APPDATA%\MoonlightTailscale\config.json`. To set up anot
 
 ## Updating and uninstalling
 
-- **Update**: download the latest release and run `Install.cmd` again (or `git pull` + `install.ps1`). Your settings are kept.
+- **Update**: from v1.3, press **Update to vX** in Settings › Updates. Otherwise download the latest release and run `Install.cmd` again (or `git pull` + `install.ps1`). Your settings are kept.
 - **Uninstall**:
   1. Right-click the tray icon → **Exit**.
   2. Turn off *Start with Windows* first, or delete the `MoonlightTailscale` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
@@ -117,6 +117,8 @@ Settings are saved in `%APPDATA%\MoonlightTailscale\config.json`. To set up anot
 ---
 
 ## Troubleshooting
+
+Helping someone else? Ask them to press **Copy diagnostics** (Settings › Configuration and troubleshooting) and paste it to you. It lists versions, Tailscale and relay status, each PC's connection and recent activity. IP and MAC addresses are partly hidden, the tailnet and Windows user names are removed, and it never includes keys or passwords.
 
 | Problem | Fix |
 | --- | --- |
