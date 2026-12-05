@@ -213,7 +213,9 @@ public sealed class AppController
             await RefreshAsync(); // is the PC already on?
         }
         if (h.Pending != null) return;
-        if (h.State == HostState.Online) StartStream(h, h.Config.DefaultApp);
+        if (h.State == HostState.Awake)
+            Log($"{h.Name} is awake but Sunshine isn't answering. Opening Moonlight anyway…");
+        if (h.CanStream) StartStream(h, h.Config.DefaultApp);
         else _ = WakeAsync(h, true, h.Config.DefaultApp);
     }
 

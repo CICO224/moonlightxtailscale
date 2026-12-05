@@ -90,10 +90,13 @@ public sealed class HostViewModel : Observable
 
     public bool IsBusy => State == HostState.Waking;
 
+    /// <summary>The PC is on (Sunshine answering, or at least reachable on Tailscale), so one click streams instead of waking.</summary>
+    public bool CanStream => State is HostState.Online or HostState.Awake;
+
     public string StatusText => State switch
     {
         HostState.Online => "Online · ready to stream" + PresetSuffix,
-        HostState.Awake => "On Tailscale · Sunshine not responding yet",
+        HostState.Awake => "Awake · Sunshine isn't answering yet",
         HostState.Offline => "Offline",
         HostState.Waking => $"Waking… {(int)(DateTime.Now - (Pending?.Started ?? DateTime.Now)).TotalSeconds}s",
         _ => "Checking…",
@@ -138,13 +141,13 @@ public sealed class HostViewModel : Observable
 
     public string PrimaryText => State switch
     {
-        HostState.Online => $"Stream {Config.DefaultApp}",
+        HostState.Online or HostState.Awake => $"Stream {Config.DefaultApp}",
         HostState.Waking => "Waking…",
         _ => "Wake & stream",
     };
 
     // Segoe Fluent Icons
-    public string PrimaryGlyph => State == HostState.Online ? "" : "";
+    public string PrimaryGlyph => CanStream ? "" : "";
 
     public string BadgeGlyph => State switch
     {

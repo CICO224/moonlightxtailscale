@@ -184,7 +184,7 @@ Settings live in `%APPDATA%\MoonlightTailscale\config.json`. To set up another l
 | --- | --- |
 | *"Windows protected your PC"* when installing | Click **More info › Run anyway** (the app isn't code-signed). |
 | PC shows **Offline**, but it's on | Make sure Sunshine is running and the address is the PC's Tailscale IP. Right-click › *Test network*: port 47989 should be open. |
-| **On Tailscale · Sunshine not responding** | The PC is awake but Sunshine isn't ready yet (or the firewall blocks it). Wait a bit or restart Sunshine. |
+| **Awake · Sunshine isn't answering yet** | The PC is on but Sunshine isn't ready yet (or the PC's firewall blocks it). **Stream** still opens Moonlight. If Moonlight can't connect, restart Sunshine on the PC (or wait a moment after it boots). |
 | Wake does nothing | Check the relay shows **Online** in *Connection*, try the `ssh … wakeonlan` command by hand, and check the [Wake-on-LAN settings](#gaming-pc-wake-on-lan). |
 | **Detect** can't find the MAC | The PC must be on and your laptop on the same home network (not a guest network or mobile hotspot). |
 | Moonlight opens but can't find the host | The PC name must match Moonlight exactly, and this laptop must be paired with the PC in Moonlight. |

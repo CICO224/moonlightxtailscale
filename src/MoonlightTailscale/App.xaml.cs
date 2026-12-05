@@ -235,7 +235,7 @@ public partial class App : Application
             var h = host;
             var item = new MenuItem
             {
-                Header = h.State == HostState.Online ? $"Stream {h.Config.DefaultApp} on {h.Name}"
+                Header = h.CanStream ? $"Stream {h.Config.DefaultApp} on {h.Name}"
                        : h.State == HostState.Waking ? $"{h.Name}: waking…"
                        : $"Wake & stream {h.Name}",
                 IsEnabled = h.State != HostState.Waking,

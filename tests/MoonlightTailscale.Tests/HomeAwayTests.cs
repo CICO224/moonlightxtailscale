@@ -89,3 +89,35 @@ public class HomeAwayTests
         Assert.Null(await Net.TcpProbeAsync("-oProxyCommand=calc", 47989, 500));
     }
 }
+
+public class AwakeButtonTests
+{
+    private static TailscaleStatus Status(bool pcOnline) => new()
+    {
+        Installed = true, BackendState = "Running",
+        Peers = { new PeerInfo("pc", "pc.tail.ts.net.", pcOnline, "windows", "", "sin", "", new[] { "100.64.0.10" }) },
+    };
+
+    private static HostViewModel Pc() =>
+        new(new HostConfig { Name = "HOME-PC", Address = "100.64.0.10" });
+
+    [Fact]
+    public void Awake_pc_offers_stream_not_wake()
+    {
+        var h = Pc();
+        h.Update(Status(pcOnline: true), sunshineUp: false);   // on Tailscale, Sunshine silent
+        Assert.Equal(HostState.Awake, h.State);
+        Assert.True(h.CanStream);
+        Assert.StartsWith("Stream", h.PrimaryText);
+    }
+
+    [Fact]
+    public void Offline_pc_offers_wake()
+    {
+        var h = Pc();
+        h.Update(Status(pcOnline: false), sunshineUp: false);
+        Assert.Equal(HostState.Offline, h.State);
+        Assert.False(h.CanStream);
+        Assert.Equal("Wake & stream", h.PrimaryText);
+    }
+}

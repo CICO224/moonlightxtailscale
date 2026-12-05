@@ -236,7 +236,7 @@ public partial class MainWindow : Window
         foreach (var app in h.Config.Apps)
         {
             var a = app;
-            if (h.State == HostState.Online) Item($"Stream {a}", "", () => _c.StartStream(h, a));
+            if (h.CanStream) Item($"Stream {a}", "", () => _c.StartStream(h, a));
             else Item($"Wake & stream {a}", "", () => _ = _c.WakeAsync(h, true, a), !waking);
         }
         Item("Wake PC", "", () => _ = _c.WakeAsync(h, false, h.Config.DefaultApp), !waking);
