@@ -108,11 +108,11 @@ public sealed class HostViewModel : Observable
     internal static string FormatStreamingText(DateTime startedAt, DateTime now) =>
         $"Streaming · {Math.Max(0, (int)(now - startedAt).TotalMinutes)} min";
 
-    public void SetStreaming(bool on)
+    public void SetStreaming(bool on, DateTime? startedAt = null)
     {
         if (on == IsStreaming) return;
         IsStreaming = on;
-        StreamStartedAt = on ? DateTime.Now : null;
+        StreamStartedAt = on ? startedAt ?? DateTime.Now : null;
         Raise(nameof(IsStreaming)); Raise(nameof(StreamStartedAt)); Raise(nameof(StreamingText));
     }
 

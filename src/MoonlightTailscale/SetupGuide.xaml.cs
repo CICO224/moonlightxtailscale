@@ -73,6 +73,9 @@ public partial class SetupGuide : Window
 
     private void Skip_Click(object sender, RoutedEventArgs e) => Close();
 
+    /// <summary>Jumps to a step (README pictures).</summary>
+    internal void GoToStep(int step) { _step = Math.Clamp(step, 1, LastStep); ShowStep(); }
+
     // ------------------------------------------------------------------ 1: Moonlight
 
     private void RefreshMoonlight()

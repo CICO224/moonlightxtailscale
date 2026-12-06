@@ -43,6 +43,16 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        var demo = Array.FindIndex(e.Args, a => a.Equals("--demo-shots", StringComparison.OrdinalIgnoreCase));
+        if (demo >= 0 && demo + 1 < e.Args.Length)
+        {
+            // README pictures from made-up data; no tray, no config, no second-instance hand-off.
+            base.OnStartup(e);
+            try { DemoShots.Run(e.Args[demo + 1]); }
+            finally { Shutdown(); }
+            return;
+        }
+
         _mutex = new Mutex(true, MutexName, out var isFirst);
         if (!isFirst)
         {

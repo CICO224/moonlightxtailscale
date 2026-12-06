@@ -52,15 +52,23 @@ public sealed class AppController
     public void BringMoonlightToFront() => StreamWatcher.BringMoonlightToFront();
     public const string StreamHotkeyText = "Ctrl+Alt+M";
 
-    public AppController()
+    /// <summary>Made-up data for README pictures (<see cref="DemoShots"/>): no polling, no saving, no network.</summary>
+    public bool IsDemo { get; }
+
+    public AppController() : this(ConfigStore.Load(), demo: false) { }
+
+    internal AppController(AppConfig config, bool demo)
     {
-        Config = ConfigStore.Load();
+        Config = config;
+        IsDemo = demo;
         foreach (var h in Config.Hosts) Hosts.Add(new HostViewModel(h));
+        _timer = new DispatcherTimer();
+        if (demo) return;
 
         try { TranslucentTb.ApplyPreference(Config.TransparentTaskbar); } catch { }
         if (Config.TransparentTaskbar != null) TaskbarSettleUntil = DateTime.Now.AddSeconds(6);
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _timer.Interval = TimeSpan.FromSeconds(1);
         _timer.Tick += async (_, _) =>
         {
             var waking = Hosts.Any(h => h.Pending != null);
@@ -90,6 +98,7 @@ public sealed class AppController
 
     public void SaveConfig()
     {
+        if (IsDemo) return;
         Config.Hosts = Hosts.Select(h => h.Config).ToList();
         ConfigStore.Save(Config);
     }
@@ -101,9 +110,17 @@ public sealed class AppController
 
     // ------------------------------------------------------------------ status
 
+    /// <summary>Demo only: show this Tailscale status and PC state instead of checking the network.</summary>
+    internal void SetDemoStatus(TailscaleStatus ts, Func<HostViewModel, (bool SunshineUp, int? Ms)> pcs)
+    {
+        Tailscale = ts;
+        foreach (var h in Hosts) { var (up, ms) = pcs(h); h.Update(ts, up, ms); }
+        StatusChanged?.Invoke();
+    }
+
     public async Task RefreshAsync()
     {
-        if (_refreshing) return;
+        if (IsDemo || _refreshing) return;
         _refreshing = true;
         _lastRefresh = DateTime.Now;
         try
