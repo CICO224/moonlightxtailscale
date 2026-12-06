@@ -5,7 +5,7 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <Window.Resources>
     <Style x:Key="Group" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontSize" Value="14"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Margin" Value="0,18,0,10"/>
     </Style>
@@ -31,11 +31,11 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="24,20,24,20">
-        <TextBlock Text="Moonlight settings" FontSize="20" FontWeight="SemiBold"/>
+        <TextBlock Text="Moonlight settings" Style="{StaticResource SubtitleText}"/>
         <TextBlock Text="These are Moonlight's own settings, the same ones as on its Settings page. They apply to every stream."
                    Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
 
-        <Border x:Name="RunningBanner" Visibility="Collapsed" CornerRadius="4" Padding="12,10" Margin="0,14,0,0"
+        <Border x:Name="RunningBanner" Visibility="Collapsed" CornerRadius="8" Padding="12,8" Margin="0,14,0,0"
                 Background="{DynamicResource SystemFillColorCautionBackgroundBrush}">
           <TextBlock TextWrapping="Wrap"
                      Text="Moonlight is open. Changes apply the next time it starts. Don't change settings inside Moonlight before then, or it will overwrite these."/>

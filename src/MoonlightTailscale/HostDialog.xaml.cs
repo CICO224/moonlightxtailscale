@@ -14,7 +14,8 @@ public partial class HostDialog : Window
 
     /// <param name="existing">PC to edit, or null to add one.</param>
     /// <param name="relayTemplate">Relay of another PC, pre-filled when adding (most people have one relay).</param>
-    public HostDialog(HostConfig? existing, WakeConfig? relayTemplate = null)
+    /// <param name="prefill">Name and address to start a new PC from (e.g. a picked Tailscale device).</param>
+    public HostDialog(HostConfig? existing, WakeConfig? relayTemplate = null, HostConfig? prefill = null)
     {
         InitializeComponent();
         // Never taller than the screen: the form scrolls instead.
@@ -42,6 +43,7 @@ public partial class HostDialog : Window
         else
         {
             AppsBox.Text = "Desktop";
+            if (prefill != null) { NameBox.Text = prefill.Name; AddressBox.Text = prefill.Address; }
             PresetBox.SelectedItem = StreamPresets.Default;
             HomePresetBox.SelectedItem = StreamPresets.MaxQuality; // fast home network: use it
             if (relayTemplate is { HasRelay: true }) w = new WakeConfig { RelayHost = relayTemplate.RelayHost, RelayPort = relayTemplate.RelayPort, RelayUser = relayTemplate.RelayUser };

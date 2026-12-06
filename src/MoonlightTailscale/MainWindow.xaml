@@ -8,42 +8,6 @@
         WindowStartupLocation="CenterScreen">
 
   <Window.Resources>
-    <!-- Windows 11 style toggle switch -->
-    <Style x:Key="ToggleSwitch" TargetType="CheckBox">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="CheckBox">
-            <StackPanel Orientation="Horizontal" Background="Transparent">
-              <TextBlock x:Name="Label" Text="Off" VerticalAlignment="Center" Margin="0,0,12,0"
-                         Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-              <Grid Width="40" Height="20">
-                <Border x:Name="Track" CornerRadius="10" BorderThickness="1"
-                        Background="{DynamicResource ControlAltFillColorSecondaryBrush}"
-                        BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"/>
-                <Ellipse x:Name="Knob" Width="12" Height="12" HorizontalAlignment="Left" Margin="4,0,0,0"
-                         Fill="{DynamicResource ControlStrongFillColorDefaultBrush}"/>
-              </Grid>
-            </StackPanel>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Label" Property="Text" Value="On"/>
-                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
-                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
-                <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
-                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-                <Setter TargetName="Knob" Property="Margin" Value="0,0,4,0"/>
-              </Trigger>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Knob" Property="Width" Value="14"/>
-                <Setter TargetName="Knob" Property="Height" Value="14"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
     <!-- Round status dot / badge colours -->
     <Style x:Key="StatusBadge" TargetType="Border">
       <Setter Property="Width" Value="20"/>
@@ -55,7 +19,7 @@
     </Style>
 
     <DataTemplate x:Key="HostTemplate" DataType="{x:Type local:HostViewModel}">
-      <Border x:Name="Root" Style="{StaticResource Card}" Margin="0,0,0,4" Padding="16,14"
+      <Border x:Name="Root" Style="{StaticResource Card}" Margin="0,0,0,4" Padding="16,12"
               MouseRightButtonUp="HostCard_RightClick" Tag="{Binding}">
         <Grid>
           <Grid.ColumnDefinitions>
@@ -76,11 +40,27 @@
 
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-            <TextBlock x:Name="StatusLine" Text="{Binding StatusText}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="StatusLine" Text="{Binding StatusText}" FontSize="14" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
             <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+            <Border x:Name="StreamPill" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="10,2"
+                    CornerRadius="10" Background="{DynamicResource SystemFillColorAttentionBackgroundBrush}">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE93E;" FontSize="12" VerticalAlignment="Center"
+                           Margin="0,0,6,0" Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+                <TextBlock x:Name="StreamText" Text="{Binding StreamingText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
           </StackPanel>
 
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+            <Button x:Name="BringFront" Visibility="Collapsed" Click="BringFront_Click" Margin="0,0,8,0" Padding="12,6"
+                    AutomationProperties.Name="Bring Moonlight to front">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8A7;" FontSize="14"
+                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Text="Bring Moonlight to front" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
             <Button x:Name="Primary" Style="{DynamicResource AccentButtonStyle}" Click="Primary_Click" Tag="{Binding}"
                     MinWidth="150" Padding="14,6">
               <StackPanel Orientation="Horizontal">
@@ -90,13 +70,17 @@
               </StackPanel>
             </Button>
             <Button Style="{StaticResource IconButton}" Margin="4,0,0,0" Click="More_Click" Tag="{Binding}"
-                    ToolTip="More options">
+                    ToolTip="More options" AutomationProperties.Name="More options">
               <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE712;" FontSize="16"/>
             </Button>
           </StackPanel>
         </Grid>
       </Border>
       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsStreaming}" Value="True">
+          <Setter TargetName="StreamPill" Property="Visibility" Value="Visible"/>
+          <Setter TargetName="BringFront" Property="Visibility" Value="Visible"/>
+        </DataTrigger>
         <DataTrigger Binding="{Binding State}" Value="Online">
           <Setter TargetName="Badge" Property="Background" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
         </DataTrigger>
@@ -125,33 +109,40 @@
       <StackPanel Margin="36,20,36,28" MaxWidth="1000">
 
         <!-- Title -->
-        <Grid>
+        <Grid Margin="0,0,0,16">
           <StackPanel>
-            <TextBlock Text="Moonlight x Tailscale" FontSize="28" FontWeight="SemiBold"/>
+            <TextBlock Text="Moonlight x Tailscale" Style="{StaticResource TitleText}"/>
             <TextBlock Text="Wake your PC and start streaming with one click" Style="{StaticResource Caption}"
-                       FontSize="13" Margin="0,4,0,0"/>
+                       FontSize="14" Margin="0,4,0,0"/>
           </StackPanel>
           <Button x:Name="RefreshButton" Style="{StaticResource IconButton}" HorizontalAlignment="Right"
-                  VerticalAlignment="Top" ToolTip="Refresh now" Click="Refresh_Click">
+                  VerticalAlignment="Top" ToolTip="Refresh now" Click="Refresh_Click" AutomationProperties.Name="Refresh">
             <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE72C;" FontSize="16"/>
           </Button>
         </Grid>
 
+        <!-- Status banners -->
+        <local:InfoBar x:Name="TsBar" Visibility="Collapsed" Severity="Warning" Title="Tailscale is off on this device"
+                       Message="Turn it on to reach your PC away from home." ActionText="Connect"/>
+        <local:InfoBar x:Name="UpdateBar" Visibility="Collapsed" Severity="Informational" Title="Update available"
+                       ActionText="Update"/>
+        <local:InfoBar x:Name="SunshineBar" Visibility="Collapsed" Severity="Warning" ActionText="Stream anyway"/>
+
         <!-- Connection status -->
-        <TextBlock Text="Connection" Style="{StaticResource SectionHeader}"/>
+        <TextBlock Text="Connection" Style="{StaticResource SectionHeader}" Margin="4,8,0,8"/>
         <UniformGrid Columns="2">
-          <Border Style="{StaticResource Card}" Margin="0,0,4,0">
+          <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,4,0">
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE774;" FontSize="22"
-                         VerticalAlignment="Center" Margin="0,0,14,0"/>
+              <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE774;" FontSize="20" Width="24" TextAlignment="Center"
+                         VerticalAlignment="Center" Margin="0,0,16,0"/>
               <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock Text="Tailscale" FontWeight="SemiBold"/>
-                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                <TextBlock Text="Tailscale" FontSize="14"/>
+                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                   <Ellipse x:Name="TsDot" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
                            Fill="{DynamicResource SystemFillColorNeutralBrush}"/>
                   <TextBlock x:Name="TsText" Text="Checking…" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
@@ -161,17 +152,17 @@
                       VerticalAlignment="Center" Margin="8,0,0,0" Click="TsConnect_Click"/>
             </Grid>
           </Border>
-          <Border Style="{StaticResource Card}" Margin="4,0,0,0">
+          <Border Style="{StaticResource Card}" Padding="16,12" Margin="4,0,0,0">
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
               </Grid.ColumnDefinitions>
-              <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8EA;" FontSize="22"
-                         VerticalAlignment="Center" Margin="0,0,14,0"/>
+              <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8EA;" FontSize="20" Width="24" TextAlignment="Center"
+                         VerticalAlignment="Center" Margin="0,0,16,0"/>
               <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock Text="Wake relay" FontWeight="SemiBold"/>
-                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                <TextBlock Text="Wake relay" FontSize="14"/>
+                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                   <Ellipse x:Name="RelayDot" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
                            Fill="{DynamicResource SystemFillColorNeutralBrush}"/>
                   <TextBlock x:Name="RelayText" Text="Checking…" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
@@ -183,7 +174,7 @@
 
         <!-- PCs -->
         <Grid Margin="0,24,0,8">
-          <TextBlock Text="PCs" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,0,0"/>
+          <TextBlock Text="PCs" Style="{StaticResource BodyStrongText}" VerticalAlignment="Center" Margin="4,0,0,0"/>
           <Button HorizontalAlignment="Right" Click="AddPc_Click" Padding="12,5" AutomationProperties.Name="Add PC">
             <StackPanel Orientation="Horizontal">
               <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE710;" FontSize="12"
@@ -196,7 +187,7 @@
         <Border x:Name="EmptyState" Style="{StaticResource Card}" Visibility="Collapsed" Padding="24">
           <StackPanel HorizontalAlignment="Center">
             <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE7F4;" FontSize="32" HorizontalAlignment="Center"/>
-            <TextBlock Text="No PCs yet" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+            <TextBlock Text="No PCs yet" Style="{StaticResource BodyStrongText}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
             <TextBlock Text="Add a PC you've paired in Moonlight to wake and stream it from here."
                        Style="{StaticResource Caption}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
           </StackPanel>
@@ -204,142 +195,74 @@
 
         <!-- Settings -->
         <TextBlock Text="Settings" Style="{StaticResource SectionHeader}"/>
-        <Border Style="{StaticResource Card}" Margin="0,0,0,4">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE7E8;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="Start with Windows"/>
-              <TextBlock Text="Open in the system tray when you sign in" Style="{StaticResource Caption}"/>
-            </StackPanel>
-            <CheckBox x:Name="StartupToggle" Grid.Column="2" Style="{StaticResource ToggleSwitch}"
-                      VerticalAlignment="Center" Click="StartupToggle_Click"/>
-          </Grid>
-        </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,0,4">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8A0;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="Keep running in the system tray"/>
-              <TextBlock Text="Closing the window keeps the app in the tray so it can finish waking your PC" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-            </StackPanel>
-            <CheckBox x:Name="TrayToggle" Grid.Column="2" Style="{StaticResource ToggleSwitch}"
-                      VerticalAlignment="Center" Margin="12,0,0,0" Click="TrayToggle_Click"/>
-          </Grid>
-        </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,0,4">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xEA8F;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="Notify me when a PC is ready"/>
-              <TextBlock Text="Shows a notification when a PC comes online, even if it was turned on some other way" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-            </StackPanel>
-            <CheckBox x:Name="NotifyToggle" Grid.Column="2" Style="{StaticResource ToggleSwitch}"
-                      VerticalAlignment="Center" Margin="12,0,0,0" Click="NotifyToggle_Click"/>
-          </Grid>
-        </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,0,4">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE7C4;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="Transparent taskbar"/>
-              <TextBlock x:Name="TaskbarCaption" Text="Uses TranslucentTB" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-            </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-              <Button x:Name="GetTtbButton" Content="Get TranslucentTB" Visibility="Collapsed" Click="GetTtb_Click"/>
-              <CheckBox x:Name="TaskbarToggle" Style="{StaticResource ToggleSwitch}" Click="TaskbarToggle_Click"/>
-            </StackPanel>
-          </Grid>
-        </Border>
-        <Border Style="{StaticResource Card}" Margin="0,0,0,4">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE7FC;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="Moonlight"/>
-              <TextBlock x:Name="MoonlightPathText" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
-            </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
-              <Button Click="MoonlightSettings_Click" Margin="0,0,4,0" ToolTip="Change Moonlight's stream settings"
-                      AutomationProperties.Name="Moonlight settings">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE713;" FontSize="12"
-                             VerticalAlignment="Center" Margin="0,0,8,0"/>
-                  <TextBlock Text="Settings"/>
-                </StackPanel>
-              </Button>
-              <Button Content="Open" Click="OpenMoonlight_Click" Margin="0,0,4,0"/>
-              <Button Content="Browse…" Click="BrowseMoonlight_Click"/>
-            </StackPanel>
-          </Grid>
-        </Border>
-        <Border Style="{StaticResource Card}">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8B7;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="Configuration and troubleshooting"/>
-              <TextBlock x:Name="ConfigPathText" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
-            </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-              <Button x:Name="DiagnosticsButton" Click="CopyDiagnostics_Click" Margin="0,0,4,0"
-                      AutomationProperties.Name="Copy diagnostics"
-                      ToolTip="Copy a status report to send to whoever helps you (addresses are partly hidden, no passwords or keys)">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8C8;" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                  <TextBlock Text="Copy diagnostics"/>
-                </StackPanel>
-              </Button>
-              <Button Content="Open folder" Click="OpenConfigFolder_Click"/>
-            </StackPanel>
-          </Grid>
-        </Border>
-        <Border Style="{StaticResource Card}" Margin="0,4,0,0">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE895;" FontSize="18" VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="Updates"/>
-              <TextBlock x:Name="UpdateCaption" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-            </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-              <Button x:Name="UpdateButton" Content="Check now" Click="Update_Click" Margin="0,0,12,0"/>
-              <CheckBox x:Name="AutoUpdateToggle" Style="{StaticResource ToggleSwitch}" Click="AutoUpdateToggle_Click"
-                        ToolTip="Check GitHub for a new version once a day"/>
-            </StackPanel>
-          </Grid>
-        </Border>
+        <local:SettingRow Glyph="&#xE7E8;" Title="Start with Windows" Description="Open in the system tray when you sign in">
+          <CheckBox x:Name="StartupToggle" Style="{StaticResource ToggleSwitch}" Click="StartupToggle_Click"
+                    AutomationProperties.Name="Start with Windows"/>
+        </local:SettingRow>
+        <local:SettingRow Glyph="&#xE8A0;" Title="Keep running in the system tray"
+                          Description="Closing the window keeps the app in the tray so it can finish waking your PC">
+          <CheckBox x:Name="TrayToggle" Style="{StaticResource ToggleSwitch}" Click="TrayToggle_Click"
+                    AutomationProperties.Name="Keep running in the system tray"/>
+        </local:SettingRow>
+        <local:SettingRow Glyph="&#xEA8F;" Title="Notify me when a PC is ready"
+                          Description="Shows a notification when a PC comes online, even if it was turned on some other way">
+          <CheckBox x:Name="NotifyToggle" Style="{StaticResource ToggleSwitch}" Click="NotifyToggle_Click"
+                    AutomationProperties.Name="Notify me when a PC is ready"/>
+        </local:SettingRow>
+        <local:SettingRow Glyph="&#xE7B3;" Title="Hide while streaming"
+                          Description="Hide this window while Moonlight is open and bring it back when you stop streaming">
+          <CheckBox x:Name="HideToggle" Style="{StaticResource ToggleSwitch}" Click="HideToggle_Click"
+                    AutomationProperties.Name="Hide while streaming"/>
+        </local:SettingRow>
+        <local:SettingRow x:Name="HotkeyRow" Glyph="&#xE765;" Title="Stream shortcut">
+          <CheckBox x:Name="HotkeyToggle" Style="{StaticResource ToggleSwitch}" Click="HotkeyToggle_Click"
+                    AutomationProperties.Name="Stream shortcut"/>
+        </local:SettingRow>
+        <local:SettingRow x:Name="TaskbarRow" Glyph="&#xE7C4;" Title="Transparent taskbar" Description="Uses TranslucentTB">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="GetTtbButton" Content="Get TranslucentTB" Visibility="Collapsed" Click="GetTtb_Click"/>
+            <CheckBox x:Name="TaskbarToggle" Style="{StaticResource ToggleSwitch}" Click="TaskbarToggle_Click"
+                      AutomationProperties.Name="Transparent taskbar"/>
+          </StackPanel>
+        </local:SettingRow>
+        <local:SettingRow x:Name="MoonlightRow" Glyph="&#xE7FC;" Title="Moonlight">
+          <StackPanel Orientation="Horizontal">
+            <Button Click="MoonlightSettings_Click" Margin="0,0,4,0" ToolTip="Change Moonlight's stream settings"
+                    AutomationProperties.Name="Moonlight settings">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE713;" FontSize="12"
+                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Text="Settings"/>
+              </StackPanel>
+            </Button>
+            <Button Content="Open" Click="OpenMoonlight_Click" Margin="0,0,4,0"/>
+            <Button Content="Browse…" Click="BrowseMoonlight_Click"/>
+          </StackPanel>
+        </local:SettingRow>
+        <local:SettingRow x:Name="ConfigRow" Glyph="&#xE8B7;" Title="Configuration and troubleshooting">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="DiagnosticsButton" Click="CopyDiagnostics_Click" Margin="0,0,4,0"
+                    AutomationProperties.Name="Copy diagnostics"
+                    ToolTip="Copy a status report to send to whoever helps you (addresses are partly hidden, no passwords or keys)">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8C8;" FontSize="12"
+                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Text="Copy diagnostics"/>
+              </StackPanel>
+            </Button>
+            <Button Content="Open folder" Click="OpenConfigFolder_Click"/>
+          </StackPanel>
+        </local:SettingRow>
+        <local:SettingRow Glyph="&#xE9CE;" Title="Setup guide" Description="Walk through finding Moonlight, Tailscale and your gaming PC">
+          <Button Content="Run setup guide" Click="RunSetup_Click" AutomationProperties.Name="Run setup guide"/>
+        </local:SettingRow>
+        <local:SettingRow x:Name="UpdateRow" Glyph="&#xE895;" Title="Updates">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="UpdateButton" Content="Check now" Click="Update_Click" Margin="0,0,12,0"/>
+            <CheckBox x:Name="AutoUpdateToggle" Style="{StaticResource ToggleSwitch}" Click="AutoUpdateToggle_Click"
+                      ToolTip="Check GitHub for a new version once a day" AutomationProperties.Name="Check for updates automatically"/>
+          </StackPanel>
+        </local:SettingRow>
       </StackPanel>
     </ScrollViewer>
 
