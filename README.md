@@ -49,10 +49,14 @@ You don't need it if you only ever stream at home with the PC already on; Moonli
 | | |
 | --- | --- |
 | **One-click wake & stream** | Wakes the PC if needed, waits for it, then starts the stream. |
+| **Gets out of the way while you play** | The window hides while Moonlight is open and comes back when you stop. The PC card shows *Streaming · N min* and a **Bring Moonlight to front** button. |
+| **Stream shortcut** | Press **Ctrl+Alt+M** anywhere to wake and stream your PC. |
+| **Status in the tray** | The tray icon gets a green dot when a PC is ready and a blue dot while you stream. |
+| **Setup guide** | On first start it finds Moonlight and Tailscale and lets you pick your gaming PC from your tailnet. |
 | **Wakes from anywhere** | At home it wakes the PC directly; away it goes through a relay device on your home network. |
 | **Home and away quality** | Pick a quality for home and one for away (*Battery saver* 720p30, *Balanced* 1080p60 (both shaped to your screen, so a 16:10 laptop gets 1920×1200), *Max quality* = your screen, or Moonlight's own settings). The app notices where you are and switches by itself. |
 | **Connection quality** | Each PC shows how it's connected and how fast, e.g. *Home network · 4 ms* or *Relayed via SIN · 85 ms · may stutter*. |
-| **"PC is ready" notification** | Also when the PC was turned on some other way. Click it to open the app. |
+| **"PC is ready" notification** | Also when the PC was turned on some other way. Has a **Stream now** button. |
 | **Moonlight settings, built in** | Change Moonlight's resolution, frame rate, bitrate, codec, audio and controller options without opening Moonlight. |
 | **Finds the PC's network address for you** | The MAC address needed for waking is detected automatically at home. |
 | **Connects Tailscale for you** | If Tailscale is off on your laptop, the app turns it on and carries on. |
@@ -70,7 +74,7 @@ You set this up once. If you already stream with Moonlight over Tailscale, you h
 | Device | Needs |
 | --- | --- |
 | **Gaming PC** (the one you stream *from*) | [Sunshine](https://github.com/LizardByte/Sunshine), [Tailscale](https://tailscale.com/download), and **Wake-on-LAN** turned on ([how](#gaming-pc-wake-on-lan)) |
-| **Laptop / PC** (the one you stream *to*, where this app goes) | Windows 10 or 11, [Moonlight](https://moonlight-stream.org) paired with the gaming PC, [Tailscale](https://tailscale.com/download) signed in to the **same** Tailscale account |
+| **Laptop / PC** (the one you stream *to*, where this app goes) | Windows 11, or Windows 10 version 2004 or newer, [Moonlight](https://moonlight-stream.org) paired with the gaming PC, [Tailscale](https://tailscale.com/download) signed in to the **same** Tailscale account |
 | **Relay** *(only to wake the PC when you're away from home)* | Any always-on device on the gaming PC's home network that can run SSH, e.g. an old Android phone with Termux ([how](#relay-to-wake-from-away)) |
 
 Without a relay everything still works, but the app can only wake the PC when you're at home.

@@ -65,7 +65,7 @@ public partial class App : Application
             hostName => Dispatcher.BeginInvoke(() =>
             {
                 var h = _controller?.FindHost(hostName);
-                if (h != null) _controller?.PrimaryAction(h);
+                if (h != null && _controller != null) _ = StreamFromToastAsync(_controller, h);
                 else ShowMain();
             }),
             () => Dispatcher.BeginInvoke(ShowMain));
@@ -185,6 +185,13 @@ public partial class App : Application
     }
 
     /// <summary>Closes the main window to the tray while streaming, without exiting or showing the first-time tray notice.</summary>
+    /// <summary>"Stream now" on a notification: if the app was just started by the click, check the PC first so it isn't woken needlessly.</summary>
+    private static async System.Threading.Tasks.Task StreamFromToastAsync(AppController c, HostViewModel h)
+    {
+        if (h.State == HostState.Checking) await c.RefreshAsync();
+        c.PrimaryAction(h);
+    }
+
     public void HideMainToTray()
     {
         if (_main == null || IsExiting) return;

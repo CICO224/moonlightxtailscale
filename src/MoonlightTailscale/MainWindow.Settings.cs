@@ -45,7 +45,7 @@ public partial class MainWindow
     {
         _c.Config.StreamHotkey = HotkeyToggle.IsChecked == true;
         _c.SaveConfig();
-        // TODO(merge): App.Current.ApplyHotkey();
+        App.Current.ApplyHotkey();
     }
 
     private void RunSetup_Click(object sender, RoutedEventArgs e) => RunSetupGuide();
