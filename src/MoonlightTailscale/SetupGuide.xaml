@@ -1,0 +1,99 @@
+<Window x:Class="MoonlightTailscale.SetupGuide"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MoonlightTailscale"
+        Title="Setup guide" Width="600" Height="560" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Padding="24,14"
+            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
+      <Grid>
+        <Button x:Name="SkipButton" Content="Skip setup" HorizontalAlignment="Left" Click="Skip_Click"
+                AutomationProperties.Name="Skip setup"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="BackButton" Content="Back" MinWidth="96" Click="Back_Click" AutomationProperties.Name="Back"/>
+          <Button x:Name="NextButton" Content="Next" MinWidth="96" Margin="8,0,0,0" IsDefault="True"
+                  Style="{DynamicResource AccentButtonStyle}" Click="Next_Click" AutomationProperties.Name="Next"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <StackPanel Margin="32,24,32,16">
+      <TextBlock x:Name="StepCaption" Style="{StaticResource Caption}" Text="Step 1 of 4"/>
+      <TextBlock x:Name="StepTitle" Style="{StaticResource SubtitleText}" Margin="0,4,0,16"/>
+
+      <!-- 1: Moonlight -->
+      <StackPanel x:Name="Step1">
+        <TextBlock Text="Moonlight is the app that shows your PC's screen. This app starts it for you."
+                   Style="{StaticResource BodyText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+        <local:SettingRow x:Name="MoonlightCheck" Glyph="&#xE7FC;" Title="Moonlight">
+          <Button Content="Browse…" Click="Browse_Click" AutomationProperties.Name="Browse"/>
+        </local:SettingRow>
+      </StackPanel>
+
+      <!-- 2: Tailscale -->
+      <StackPanel x:Name="Step2" Visibility="Collapsed">
+        <TextBlock Text="Tailscale connects this device to your PC from anywhere, like a private network."
+                   Style="{StaticResource BodyText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+        <local:SettingRow x:Name="TailscaleCheck" Glyph="&#xE774;" Title="Tailscale">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="TsActionButton" Click="TsAction_Click" Margin="0,0,4,0"/>
+            <Button Content="Check again" Click="TsRecheck_Click" AutomationProperties.Name="Check again"/>
+          </StackPanel>
+        </local:SettingRow>
+      </StackPanel>
+
+      <!-- 3: pick the PC -->
+      <StackPanel x:Name="Step3" Visibility="Collapsed">
+        <TextBlock x:Name="PcIntro" Text="Pick your gaming PC from your Tailscale devices."
+                   Style="{StaticResource BodyText}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <ListBox x:Name="PeerList" Height="220" SelectionChanged="PeerList_SelectionChanged"
+                 AutomationProperties.Name="Tailscale devices">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid Margin="0,6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Ellipse Width="8" Height="8" Margin="0,0,12,0" VerticalAlignment="Center">
+                  <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                      <Setter Property="Fill" Value="{DynamicResource SystemFillColorNeutralBrush}"/>
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Online}" Value="True">
+                          <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Ellipse.Style>
+                </Ellipse>
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="{Binding Name}" FontSize="14"/>
+                  <TextBlock Text="{Binding Status}" Style="{StaticResource Caption}"/>
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+          <Button x:Name="AddDefaultsButton" Content="Add this PC" IsEnabled="False" Click="AddDefaults_Click"
+                  AutomationProperties.Name="Add this PC"/>
+          <Button x:Name="ReviewButton" Content="Review details…" IsEnabled="False" Margin="8,0,0,0" Click="Review_Click"
+                  AutomationProperties.Name="Review details"/>
+          <Button Content="Add another way…" Margin="8,0,0,0" Click="AddManual_Click" AutomationProperties.Name="Add another way"/>
+        </StackPanel>
+        <TextBlock x:Name="PcResult" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+      </StackPanel>
+
+      <!-- 4: done -->
+      <StackPanel x:Name="Step4" Visibility="Collapsed">
+        <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="40" HorizontalAlignment="Left"
+                   Foreground="{DynamicResource SystemFillColorSuccessBrush}" Margin="0,0,0,12"/>
+        <TextBlock x:Name="DoneText" Style="{StaticResource BodyText}" TextWrapping="Wrap"/>
+        <TextBlock Text="You can run this guide again from Settings at any time." Style="{StaticResource Caption}"
+                   TextWrapping="Wrap" Margin="0,12,0,0"/>
+      </StackPanel>
+    </StackPanel>
+  </DockPanel>
+</Window>
