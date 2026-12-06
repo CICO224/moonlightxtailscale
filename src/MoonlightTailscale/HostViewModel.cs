@@ -93,6 +93,22 @@ public sealed class HostViewModel : Observable
     /// <summary>The PC is on (Sunshine answering, or at least reachable on Tailscale), so one click streams instead of waking.</summary>
     public bool CanStream => State is HostState.Online or HostState.Awake;
 
+    // ---- streaming (set by AppController while Moonlight streams this PC)
+    public bool IsStreaming { get; private set; }
+    public DateTime? StreamStartedAt { get; private set; }
+
+    /// <summary>"Streaming · 12 min" while streaming, else empty.</summary>
+    public string StreamingText => IsStreaming && StreamStartedAt is { } t
+        ? $"Streaming · {Math.Max(0, (int)(DateTime.Now - t).TotalMinutes)} min" : "";
+
+    public void SetStreaming(bool on)
+    {
+        if (on == IsStreaming) return;
+        IsStreaming = on;
+        StreamStartedAt = on ? DateTime.Now : null;
+        Raise(nameof(IsStreaming)); Raise(nameof(StreamStartedAt)); Raise(nameof(StreamingText));
+    }
+
     public string StatusText => State switch
     {
         HostState.Online => "Online · ready to stream" + PresetSuffix,

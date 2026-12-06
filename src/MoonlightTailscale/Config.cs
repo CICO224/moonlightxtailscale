@@ -82,6 +82,12 @@ public sealed class AppConfig
     public bool CheckForUpdates { get; set; } = true;
     /// <summary>Show a notification when a PC comes online (also when it was turned on some other way).</summary>
     public bool NotifyWhenOnline { get; set; } = true;
+    /// <summary>Hide the window to the tray while Moonlight runs and bring it back when Moonlight closes.</summary>
+    public bool HideWhileStreaming { get; set; } = true;
+    /// <summary>Ctrl+Alt+M streams the default PC from anywhere.</summary>
+    public bool StreamHotkey { get; set; } = true;
+    /// <summary>The first-run setup guide was finished or skipped.</summary>
+    public bool SetupDone { get; set; }
     public DateTime? LastUpdateCheck { get; set; }
     public List<HostConfig> Hosts { get; set; } = new();
 }

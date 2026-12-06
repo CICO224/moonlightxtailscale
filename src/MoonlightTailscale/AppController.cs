@@ -38,6 +38,17 @@ public sealed class AppController
     public event Action<string>? Message;
     public event Action? HostsChanged;
 
+    // ---- streaming state (v1.5 contract; filled in by StreamWatcher)
+    /// <summary>True while a Moonlight process is running.</summary>
+    public bool MoonlightRunning { get; private set; }
+    /// <summary>Raised on the UI thread when Moonlight starts or stops.</summary>
+#pragma warning disable CS0067 // raised once StreamWatcher is wired up
+    public event Action? StreamingChanged;
+#pragma warning restore CS0067
+    /// <summary>Brings the running Moonlight window to the front.</summary>
+    public void BringMoonlightToFront() { }
+    public const string StreamHotkeyText = "Ctrl+Alt+M";
+
     public AppController()
     {
         Config = ConfigStore.Load();
