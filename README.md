@@ -109,6 +109,8 @@ The result should match the line for that zip in `SHA256SUMS.txt`. The app's bui
 
 ## Set it up (about 5 minutes)
 
+The first time you open the app, a **setup guide** checks that Moonlight and Tailscale are ready and lists the PCs in your tailnet. Pick your gaming PC and it's added for you, then carry on from step 2. You can run the guide again any time from *Settings › Run setup guide*, or skip it and add the PC yourself:
+
 1. **Add your PC.** Click **Add PC** and fill in:
    - **Name in Moonlight**: pick it from the list (these are the PCs you've paired in Moonlight).
    - **Tailscale address**: the PC's 100.x.y.z address, shown in the Tailscale app. (It's pre-filled with the address Moonlight uses; change it if that isn't the 100.x.y.z one.)
@@ -119,6 +121,8 @@ The result should match the line for that zip in `SHA256SUMS.txt`. The app's bui
 2. **If you use a relay**: right-click the PC › **Set up passwordless wake…** and type the relay's password once. After that, waking from away needs no password. Do this once on each laptop.
 3. **Try it**: turn the PC off (or let it sleep), click **Wake & stream**, and watch it come up.
 4. *(Optional)* Under **Settings**, turn on **Start with Windows** so the app is always ready in the tray.
+
+**While you play:** the window hides itself while Moonlight is open and comes back when you close Moonlight. Turn this off with *Settings › Hide while streaming*. Press **Ctrl+Alt+M** from anywhere to wake and stream your PC (*Settings › Stream shortcut*). The tray icon shows a **green dot** when a PC is ready and a **blue dot** while you're streaming.
 
 Tip: right-click a PC for more: stream another app, wake without streaming, test the network, view details, edit or remove.
 
@@ -173,6 +177,7 @@ Any always-on device on the PC's home network works. With an Android phone:
 - **Uninstall**:
   1. Turn off **Start with Windows** in the app, then right-click the tray icon › **Exit**.
   2. Delete `%LOCALAPPDATA%\Programs\MoonlightTailscale`, `%APPDATA%\MoonlightTailscale`, `%LOCALAPPDATA%\MoonlightTailscale` and the two shortcuts.
+  3. *(Optional, v1.5+)* To remove its notification registration too, delete the `MoonlightTailscale.exe` entry under `HKEY_CURRENT_USER\Software\Classes\AppUserModelId` in Registry Editor.
 
 Settings live in `%APPDATA%\MoonlightTailscale\config.json`. To set up another laptop with the same PCs, copy that file to the same place there before opening the app.
 
@@ -188,7 +193,10 @@ Settings live in `%APPDATA%\MoonlightTailscale\config.json`. To set up another l
 | --- | --- |
 | *"Windows protected your PC"* when installing | Click **More info › Run anyway** (the app isn't code-signed). |
 | PC shows **Offline**, but it's on | Make sure Sunshine is running and the address is the PC's Tailscale IP. Right-click › *Test network*: port 47989 should be open. |
-| **Awake · Sunshine isn't answering yet** | The PC is on but Sunshine isn't ready yet (or the PC's firewall blocks it). **Stream** still opens Moonlight. If Moonlight can't connect, restart Sunshine on the PC (or wait a moment after it boots). |
+| **Awake · Sunshine isn't answering yet** (and a *Sunshine isn't answering* banner) | The PC is on but Sunshine isn't ready yet (or the PC's firewall blocks it). **Stream anyway** still opens Moonlight. If Moonlight can't connect, restart *Sunshine Service* on the PC and set it to start automatically. If you're away from home, you'll need a remote-desktop app on the PC (e.g. Chrome Remote Desktop or RustDesk) or someone at home to do it, so it's worth installing one beforehand. |
+| The app disappeared when I opened Moonlight | That's *Hide while streaming*: it's in the tray and comes back when Moonlight closes. Turn it off in *Settings* if you'd rather keep the window open. |
+| **Ctrl+Alt+M** does nothing | Another app is already using that shortcut (the app's status bar says so). Close that app or turn its shortcut off, then switch *Stream shortcut* off and on. |
+| No notifications, or no **Stream now** button | Check *Windows Settings › System › Notifications*: notifications must be on for *Moonlight x Tailscale*, and *Do not disturb* off. |
 | Wake does nothing | Check the relay shows **Online** in *Connection*, try the `ssh … wakeonlan` command by hand, and check the [Wake-on-LAN settings](#gaming-pc-wake-on-lan). |
 | **Detect** can't find the MAC | The PC must be on and your laptop on the same home network (not a guest network or mobile hotspot). |
 | Moonlight opens but can't find the host | The PC name must match Moonlight exactly, and this laptop must be paired with the PC in Moonlight. |
@@ -224,7 +232,7 @@ Build from source (needs the .NET 10 SDK, no admin needed):
 Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile dotnet-install.ps1
 .\dotnet-install.ps1 -Channel 10.0 -InstallDir "$env:LOCALAPPDATA\Microsoft\dotnet-sdk" -NoPath
 
-dotnet test MoonlightTailscale.slnx                         # 96 unit tests
+dotnet test MoonlightTailscale.slnx                         # 126 unit tests
 powershell -ExecutionPolicy Bypass -File .\install.ps1      # build and install on this PC (needs the .NET 10 Desktop Runtime)
 powershell -File .\package.ps1                              # self-contained zip in artifacts\ (add -Arch arm64 for ARM)
 powershell -File .\tools\make-icon.ps1                      # regenerate app.ico
@@ -233,8 +241,8 @@ powershell -File .\tools\make-icon.ps1                      # regenerate app.ico
 Release: bump `<Version>` in `MoonlightTailscale.csproj`, then push a tag. GitHub Actions builds both zips, `SHA256SUMS.txt` and the release.
 
 ```powershell
-git tag -a v1.5.0 -m "v1.5.0"
-git push origin v1.5.0
+git tag -a v1.5.1 -m "v1.5.1"
+git push origin v1.5.1
 ```
 </details>
 
@@ -244,7 +252,13 @@ git push origin v1.5.0
 ```
 src/MoonlightTailscale/
   AppController.cs           status polling, wake, stream, notifications (keeps running in the tray)
-  MainWindow.xaml(.cs)       dashboard (created when opened, destroyed when closed)
+  MainWindow*.cs / .xaml     dashboard, split into Hosts, Settings and Banners parts (created when opened, destroyed when closed)
+  Controls.cs                Windows 11 style SettingRow and InfoBar controls
+  SetupGuide.xaml(.cs)       first-run setup guide
+  UiLogic.cs                 testable decisions behind the banners and setup guide
+  StreamWatcher.cs           notices Moonlight starting and stopping (hide and reopen the window)
+  GlobalHotkey.cs            Ctrl+Alt+M
+  Notifications.cs           Windows notifications with a "Stream now" button
   HostDialog.xaml(.cs)       add / edit a PC
   MoonlightSettings*.cs      read and write Moonlight's own stream settings
   Services.cs                Tailscale, Moonlight, hardened SSH wake, local Wake-on-LAN, MAC detection, updates
