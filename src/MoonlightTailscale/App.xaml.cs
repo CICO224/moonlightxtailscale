@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -12,6 +15,8 @@ using Forms = System.Windows.Forms;
 
 namespace MoonlightTailscale;
 
+public enum TrayBadge { None, Online, Streaming }
+
 public partial class App : Application
 {
     private const string MutexName = @"Local\MoonlightTailscale.Instance";
@@ -19,9 +24,15 @@ public partial class App : Application
 
     private Mutex? _mutex;
     private Forms.NotifyIcon? _tray;
+    private Icon? _baseIcon;
+    private bool _ownsBaseIcon;
+    private readonly Dictionary<TrayBadge, Icon> _badgeIcons = new();
+    private TrayBadge _currentBadge = TrayBadge.None;
+    private GlobalHotkey? _hotkey;
     private AppController? _controller;
     private MainWindow? _main;
     private bool _toldAboutTray;
+    private bool _hidingToTray;
 
     public bool IsExiting { get; private set; }
 
@@ -47,18 +58,34 @@ public partial class App : Application
         AutoStart.Refresh();
         _controller = new AppController();
         _controller.HostsChanged += UpdateJumpList;
+        _controller.StatusChanged += UpdateTrayIcon;
+        _controller.StreamingChanged += UpdateTrayIcon;
+
+        Notifications.Init(
+            hostName => Dispatcher.BeginInvoke(() =>
+            {
+                var h = _controller?.FindHost(hostName);
+                if (h != null) _controller?.PrimaryAction(h);
+                else ShowMain();
+            }),
+            () => Dispatcher.BeginInvoke(ShowMain));
+
         CreateTray();
+        UpdateTrayIcon();
         UpdateJumpList();
+        _hotkey = new GlobalHotkey(() => _controller.TriggerStreamHotkey());
+        ApplyHotkey();
 
         var wake = e.Args.Any(a => a.Equals("--wake", StringComparison.OrdinalIgnoreCase));
         var startInTray = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
+        var toastActivated = e.Args.Any(a => a.Equals("-ToastActivated", StringComparison.OrdinalIgnoreCase));
         if (wake)
         {
             // Started from the jump list: get the PC's status first, then wake / stream it.
             var args = e.Args;
             _ = _controller.RefreshAsync().ContinueWith(_ => Dispatcher.BeginInvoke(() => _controller.HandleCommand(args)));
         }
-        else if (!startInTray) ShowMain();
+        else if (!startInTray && !toastActivated) ShowMain();
         else
         {
             // First status check, then give back the memory used while starting up.
@@ -107,6 +134,7 @@ public partial class App : Application
     private void HandleArgs(string[] args)
     {
         if (IsExiting || _controller == null) return;
+        if (args.Any(a => a.Equals("-ToastActivated", StringComparison.OrdinalIgnoreCase))) return;
         if (args.Any(a => a.Equals("--wake", StringComparison.OrdinalIgnoreCase))) _controller.HandleCommand(args);
         else ShowMain();
     }
@@ -156,19 +184,37 @@ public partial class App : Application
         _main.Focus();
     }
 
+    /// <summary>Closes the main window to the tray while streaming, without exiting or showing the first-time tray notice.</summary>
+    public void HideMainToTray()
+    {
+        if (_main == null || IsExiting) return;
+        _hidingToTray = true;
+        _main.Close();
+    }
+
+    /// <summary>Registers or unregisters the global stream hotkey according to Config.StreamHotkey.</summary>
+    public void ApplyHotkey()
+    {
+        if (_hotkey == null || _controller == null || IsExiting) return;
+        if (!_hotkey.Apply(_controller.Config.StreamHotkey))
+            _controller.Log($"Couldn't register {AppController.StreamHotkeyText} (another app may be using it)");
+    }
+
     private void Main_Closed(object? sender, EventArgs e)
     {
         if (_main != null) _main.Closed -= Main_Closed;
         _main = null;
         if (_controller != null) _controller.WindowOpen = false;
+        var hidingForStream = _hidingToTray;
+        _hidingToTray = false;
         if (IsExiting) return;
 
-        if (_controller?.Config.CloseToTray != true)
+        if (!hidingForStream && _controller?.Config.CloseToTray != true)
         {
             ExitApp();
             return;
         }
-        if (!_toldAboutTray)
+        if (!hidingForStream && !_toldAboutTray)
         {
             _toldAboutTray = true;
             Notify("Still running", "Moonlight x Tailscale is in the system tray. Right-click the icon to exit.");
@@ -183,17 +229,21 @@ public partial class App : Application
 
     private void CreateTray()
     {
-        System.Drawing.Icon? icon = null;
+        Icon? icon = null;
         try
         {
             var stream = GetResourceStream(new Uri("pack://application:,,,/app.ico"))?.Stream;
-            if (stream != null) icon = new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
+            if (stream != null) icon = new Icon(stream, Forms.SystemInformation.SmallIconSize);
         }
         catch { }
 
+        _ownsBaseIcon = icon != null;
+        _baseIcon = icon ?? SystemIcons.Application;
+        _badgeIcons[TrayBadge.None] = _baseIcon;
+
         _tray = new Forms.NotifyIcon
         {
-            Icon = icon ?? System.Drawing.SystemIcons.Application,
+            Icon = _baseIcon,
             Text = "Moonlight x Tailscale",
             Visible = true,
         };
@@ -205,15 +255,82 @@ public partial class App : Application
         _tray.BalloonTipClicked += (_, _) => ShowMain(); // "PC is ready" → open the dashboard
     }
 
+    internal static TrayBadge ComputeTrayBadge(bool moonlightRunning, bool anyHostOnline) =>
+        moonlightRunning ? TrayBadge.Streaming : anyHostOnline ? TrayBadge.Online : TrayBadge.None;
+
+    private void UpdateTrayIcon()
+    {
+        if (_tray == null || _controller == null) return;
+        var badge = ComputeTrayBadge(_controller.MoonlightRunning, _controller.Hosts.Any(h => h.State == HostState.Online));
+        if (badge == _currentBadge) return;
+        _currentBadge = badge;
+        _tray.Icon = GetBadgeIcon(badge);
+    }
+
+    private Icon GetBadgeIcon(TrayBadge badge)
+    {
+        if (_badgeIcons.TryGetValue(badge, out var cached)) return cached;
+        var baseIcon = _baseIcon ?? SystemIcons.Application;
+        var created = CreateBadgedIcon(baseIcon, badge);
+        _badgeIcons[badge] = created;
+        return created;
+    }
+
+    private static Icon CreateBadgedIcon(Icon baseIcon, TrayBadge badge)
+    {
+        using var bmp = baseIcon.ToBitmap();
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var d = Math.Max(6, bmp.Width * 42 / 100);
+            var x = bmp.Width - d - 1;
+            var y = bmp.Height - d - 1;
+            var color = badge == TrayBadge.Streaming
+                ? Color.FromArgb(0x00, 0x78, 0xD4)
+                : Color.FromArgb(0x22, 0xC5, 0x5E);
+            using var fill = new SolidBrush(color);
+            using var ring = new Pen(Color.FromArgb(210, 20, 20, 20), 1f);
+            g.FillEllipse(fill, x, y, d, d);
+            g.DrawEllipse(ring, x, y, d, d);
+        }
+        var hIcon = bmp.GetHicon();
+        try
+        {
+            using var temp = Icon.FromHandle(hIcon);
+            return (Icon)temp.Clone();
+        }
+        finally
+        {
+            DestroyIcon(hIcon);
+        }
+    }
+
+    private void DisposeTrayIcons()
+    {
+        foreach (var (badge, icon) in _badgeIcons)
+        {
+            if (badge == TrayBadge.None && !_ownsBaseIcon) continue;
+            icon.Dispose();
+        }
+        _badgeIcons.Clear();
+        _baseIcon = null;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
     public void SetTrayTooltip(string text)
     {
         if (_tray == null) return;
         _tray.Text = text.Length > 63 ? text[..63] : text;
     }
 
-    public void Notify(string title, string message)
+    public void Notify(string title, string message) => Notify(title, message, null);
+
+    public void Notify(string title, string message, HostViewModel? streamHost)
     {
         if (_tray == null || (_main?.IsVisible == true && _main.IsActive)) return;
+        if (Notifications.TryShow(title, message, streamHost?.Name)) return;
         _tray.ShowBalloonTip(5000, title, message, Forms.ToolTipIcon.None);
     }
 
@@ -292,14 +409,20 @@ public partial class App : Application
         if (IsExiting) return;
         IsExiting = true;
         _controller?.Stop();
+        _hotkey?.Dispose();
+        _hotkey = null;
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
+        DisposeTrayIcons();
         _main?.Close();
         Shutdown();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
+        _hotkey?.Dispose();
+        _hotkey = null;
+        if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; }
+        DisposeTrayIcons();
         try { _mutex?.ReleaseMutex(); } catch { }
         base.OnExit(e);
     }

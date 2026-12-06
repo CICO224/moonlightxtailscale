@@ -19,10 +19,15 @@ public sealed class AppController
 {
     private const int TrayRefreshSeconds = 30;
     private const int WakingRefreshSeconds = 3;
+    private const int StreamPollSeconds = 2;
 
     private readonly DispatcherTimer _timer;
+    private readonly StreamWatcher _streamWatcher = new();
     private bool _refreshing;
     private DateTime _lastRefresh = DateTime.MinValue;
+    private DateTime _lastStreamPoll = DateTime.MinValue;
+    private HostViewModel? _streamingHost;
+    private DateTime _streamStartedByApp = DateTime.MinValue;
 
     public AppConfig Config { get; }
     public TailscaleStatus? Tailscale { get; private set; }
@@ -38,15 +43,13 @@ public sealed class AppController
     public event Action<string>? Message;
     public event Action? HostsChanged;
 
-    // ---- streaming state (v1.5 contract; filled in by StreamWatcher)
+    // ---- streaming state (filled in by StreamWatcher)
     /// <summary>True while a Moonlight process is running.</summary>
     public bool MoonlightRunning { get; private set; }
     /// <summary>Raised on the UI thread when Moonlight starts or stops.</summary>
-#pragma warning disable CS0067 // raised once StreamWatcher is wired up
     public event Action? StreamingChanged;
-#pragma warning restore CS0067
     /// <summary>Brings the running Moonlight window to the front.</summary>
-    public void BringMoonlightToFront() { }
+    public void BringMoonlightToFront() => StreamWatcher.BringMoonlightToFront();
     public const string StreamHotkeyText = "Ctrl+Alt+M";
 
     public AppController()
@@ -62,7 +65,10 @@ public sealed class AppController
         {
             var waking = Hosts.Any(h => h.Pending != null);
             if (WindowOpen) foreach (var h in Hosts) h.Tick();
-            var every = waking ? WakingRefreshSeconds : WindowOpen ? Config.RefreshSeconds : TrayRefreshSeconds;
+            if ((DateTime.Now - _lastStreamPoll).TotalSeconds >= StreamPollSeconds) PollStreaming();
+            var every = waking ? WakingRefreshSeconds
+                : (WindowOpen && !MoonlightRunning) ? Config.RefreshSeconds
+                : TrayRefreshSeconds;
             if ((DateTime.Now - _lastRefresh).TotalSeconds >= every) await RefreshAsync();
         };
         _timer.Start();
@@ -125,7 +131,7 @@ public sealed class AppController
                 {
                     h.LastOnlineNotice = DateTime.Now;
                     Log($"{h.Name} is online");
-                    App.Current.Notify(h.Name, "Your PC is online and ready to stream.");
+                    App.Current.Notify(h.Name, "Your PC is online and ready to stream.", h);
                 }
             }
             if (learned) SaveConfig();
@@ -188,7 +194,7 @@ public sealed class AppController
                 else
                 {
                     Log($"{h.Name} is online after {elapsed}s");
-                    App.Current.Notify(h.Name, "Your PC is awake and ready to stream.");
+                    App.Current.Notify(h.Name, "Your PC is awake and ready to stream.", h);
                 }
             }
             else if (elapsed > Config.WakeTimeoutSeconds)
@@ -242,6 +248,10 @@ public sealed class AppController
         {
             var atHome = HomeNetwork.IsAtHome(h.Config, h.Peer);
             Moonlight.Stream(Config, h.Config, app, atHome);
+            if (_streamingHost != null && _streamingHost != h) _streamingHost.SetStreaming(false);
+            _streamingHost = h;
+            _streamStartedByApp = DateTime.Now;
+            h.SetStreaming(true);
             var p = h.Config.PresetFor(atHome);
             var where = h.Config.HomePreset == null ? "" : atHome ? ", at home" : ", away";
             var preset = p == StreamPresets.Default ? (where == "" ? "" : $" (Moonlight settings{where})") : $" ({p}{where})";
@@ -422,6 +432,7 @@ public sealed class AppController
 
     public void RemoveHost(HostViewModel h)
     {
+        if (_streamingHost == h) _streamingHost = null;
         Hosts.Remove(h);
         SaveConfig();
         Log($"Removed {h.Name}");
@@ -447,6 +458,55 @@ public sealed class AppController
             return false;
         }
     }
+
+    // ------------------------------------------------------------------ streaming + hotkey
+
+    private void PollStreaming()
+    {
+        _lastStreamPoll = DateTime.Now;
+        var running = StreamWatcher.IsMoonlightRunning();
+        var transition = _streamWatcher.Update(running, WindowOpen, Config.HideWhileStreaming);
+        if (!transition.Changed)
+        {
+            if (!running && _streamingHost != null && DateTime.Now - _streamStartedByApp > TimeSpan.FromSeconds(10))
+            {
+                _streamingHost.SetStreaming(false);
+                _streamingHost = null;
+            }
+            return;
+        }
+
+        MoonlightRunning = running;
+        if (running)
+        {
+            StreamingChanged?.Invoke();
+            if (transition.HideWindow) App.Current.HideMainToTray();
+        }
+        else
+        {
+            if (_streamingHost != null)
+            {
+                _streamingHost.SetStreaming(false);
+                _streamingHost = null;
+            }
+            StreamingChanged?.Invoke();
+            if (transition.ReopenWindow) App.Current.ShowMain();
+        }
+    }
+
+    /// <summary>Picks the host Ctrl+Alt+M should act on: the first online PC, else the first PC.</summary>
+    public static HostViewModel? PickHotkeyHost(System.Collections.Generic.IReadOnlyList<HostViewModel> hosts) =>
+        hosts.Count == 0 ? null : hosts.FirstOrDefault(h => h.State == HostState.Online) ?? hosts[0];
+
+    /// <summary>Runs the primary action on the hotkey target PC.</summary>
+    public void TriggerStreamHotkey()
+    {
+        var h = PickHotkeyHost(Hosts);
+        if (h != null) PrimaryAction(h);
+    }
+
+    /// <summary>Applies the current StreamHotkey setting to the system hotkey registration.</summary>
+    public void ApplyHotkey() => App.Current?.ApplyHotkey();
 
     // ------------------------------------------------------------------ updates
 

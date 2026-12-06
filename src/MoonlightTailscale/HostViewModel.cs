@@ -80,7 +80,11 @@ public sealed class HostViewModel : Observable
         RaiseAll();
     }
 
-    public void Tick() { if (State == HostState.Waking) Raise(nameof(StatusText)); }
+    public void Tick()
+    {
+        if (State == HostState.Waking) Raise(nameof(StatusText));
+        if (IsStreaming) Raise(nameof(StreamingText));
+    }
 
     private void RaiseAll()
     {
@@ -99,7 +103,10 @@ public sealed class HostViewModel : Observable
 
     /// <summary>"Streaming · 12 min" while streaming, else empty.</summary>
     public string StreamingText => IsStreaming && StreamStartedAt is { } t
-        ? $"Streaming · {Math.Max(0, (int)(DateTime.Now - t).TotalMinutes)} min" : "";
+        ? FormatStreamingText(t, DateTime.Now) : "";
+
+    internal static string FormatStreamingText(DateTime startedAt, DateTime now) =>
+        $"Streaming · {Math.Max(0, (int)(now - startedAt).TotalMinutes)} min";
 
     public void SetStreaming(bool on)
     {
