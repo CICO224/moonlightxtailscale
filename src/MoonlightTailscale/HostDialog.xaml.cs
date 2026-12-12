@@ -15,8 +15,11 @@ public partial class HostDialog : Window
     /// <param name="existing">PC to edit, or null to add one.</param>
     /// <param name="relayTemplate">Relay of another PC, pre-filled when adding (most people have one relay).</param>
     /// <param name="prefill">Name and address to start a new PC from (e.g. a picked Tailscale device).</param>
-    public HostDialog(HostConfig? existing, WakeConfig? relayTemplate = null, HostConfig? prefill = null)
+    /// <param name="custom">Your own preset values, so the quality hint shows what each preset really does.</param>
+    public HostDialog(HostConfig? existing, WakeConfig? relayTemplate = null, HostConfig? prefill = null,
+        IReadOnlyDictionary<string, PresetSettings>? custom = null)
     {
+        _custom = custom;
         InitializeComponent();
         // Never taller than the screen: the form scrolls instead.
         MaxHeight = SystemParameters.WorkArea.Height - 24;
@@ -68,6 +71,8 @@ public partial class HostDialog : Window
 
     private void UseRelay_Changed(object sender, RoutedEventArgs e) => UpdateRelayPanel();
 
+    private readonly IReadOnlyDictionary<string, PresetSettings>? _custom;
+
     private const string SameAsAway = "Same as away";
 
     private string? SelectedHomePreset =>
@@ -78,8 +83,8 @@ public partial class HostDialog : Window
         var away = PresetBox.SelectedItem as string ?? StreamPresets.Default;
         var home = SelectedHomePreset ?? away;
         PresetHint.Text = home == away
-            ? StreamPresets.Describe(away) + "."
-            : $"At home: {StreamPresets.Describe(home)}.\nAway: {StreamPresets.Describe(away)}.\n" +
+            ? StreamPresets.Describe(away, _custom) + "."
+            : $"At home: {StreamPresets.Describe(home, _custom)}.\nAway: {StreamPresets.Describe(away, _custom)}.\n" +
               "\"At home\" means this device is on the same network as the PC.";
     }
 

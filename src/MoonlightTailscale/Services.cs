@@ -196,55 +196,30 @@ public static class Moonlight
     public const int SunshinePort = 47989;
 
     /// <summary>Command-line options for a quality preset (Moonlight 5+). Default adds nothing.</summary>
-    /// <remarks>
-    /// Battery saver and Balanced keep this screen's shape (a 16:10 laptop gets 1920x1200, not 1920x1080), so a
-    /// host streaming from a virtual display is asked for a mode that matches the client.
-    /// </remarks>
-    public static List<string> PresetArgs(string preset, (int Width, int Height, int Hz)? screen = null) => preset switch
-    {
-        StreamPresets.BatterySaver => FittedArgs(screen ?? Display.Primary(), 1280, 720, "--720", "30", "5000"),
-        StreamPresets.Balanced => FittedArgs(screen ?? Display.Primary(), 1920, 1080, "--1080", "60", "20000"),
-        StreamPresets.MaxQuality => MaxQualityArgs(screen ?? Display.Primary()),
-        _ => new(),
-    };
+    public static List<string> PresetArgs(string preset, IReadOnlyDictionary<string, PresetSettings>? custom = null,
+        (int Width, int Height, int Hz)? screen = null) =>
+        StreamPresets.Get(preset, custom) is { } s ? StreamPresets.Args(s, screen ?? Display.Primary()) : new();
 
-    /// <summary>
-    /// Scales the screen down to <paramref name="width"/> keeping its shape (never up). Uses the fixed flag when the
-    /// result is plain 16:9 or the screen size is unknown.
-    /// </summary>
-    private static List<string> FittedArgs((int Width, int Height, int Hz) s, int width, int height16x9, string flag, string fps, string bitrate)
-    {
-        List<string> Fixed() => new() { flag, "--fps", fps, "--bitrate", bitrate };
-        if (s.Width < 640 || s.Height < 480) return Fixed();
-        var (w, h) = s.Width <= width ? (s.Width, s.Height) : (width, (int)Math.Round((double)s.Height * width / s.Width));
-        h -= h % 2;
-        if (w == width && h == height16x9) return Fixed();
-        return new() { "--resolution", $"{w}x{h}", "--fps", fps, "--bitrate", bitrate };
-    }
+    /// <summary>Arguments for streaming with the PC's own home/away preset (and the default preset values).</summary>
+    public static List<string> StreamArgs(HostConfig host, string app, (int, int, int)? screen = null, bool atHome = false) =>
+        StreamArgs(host, app, host.PresetFor(atHome), null, screen);
 
-    private static List<string> MaxQualityArgs((int Width, int Height, int Hz) s)
-    {
-        var args = new List<string> { "--bitrate", "80000" };
-        if (s.Width >= 640 && s.Height >= 480) args.InsertRange(0, new[] { "--resolution", $"{s.Width}x{s.Height}" });
-        if (s.Hz >= 30) args.InsertRange(args.Count - 2, new[] { "--fps", Math.Min(s.Hz, 240).ToString() });
-        return args;
-    }
-
-    public static List<string> StreamArgs(HostConfig host, string app, (int, int, int)? screen = null, bool atHome = false)
+    public static List<string> StreamArgs(HostConfig host, string app, string preset,
+        IReadOnlyDictionary<string, PresetSettings>? custom, (int, int, int)? screen = null)
     {
         if (!Validation.IsDisplayName(host.Name) || !Validation.IsDisplayName(app, 100))
             throw new ArgumentException("Invalid PC or app name");
-        var args = PresetArgs(host.PresetFor(atHome), screen);
+        var args = PresetArgs(preset, custom, screen);
         args.Add("stream");
         args.Add(host.Name);
         args.Add(app);
         return args;
     }
 
-    public static void Stream(AppConfig cfg, HostConfig host, string app, bool atHome)
+    public static void Stream(AppConfig cfg, HostConfig host, string app, string preset)
     {
         var psi = new ProcessStartInfo(cfg.MoonlightPath) { UseShellExecute = false };
-        foreach (var a in StreamArgs(host, app, null, atHome)) psi.ArgumentList.Add(a);
+        foreach (var a in StreamArgs(host, app, preset, cfg.CustomPresets)) psi.ArgumentList.Add(a);
         Process.Start(psi);
     }
 
@@ -299,7 +274,7 @@ public static class Moonlight
     }
 }
 
-/// <summary>Primary screen resolution and refresh rate (for the Max quality preset).</summary>
+/// <summary>Primary screen resolution and refresh rate (quality presets fit the stream to it).</summary>
 public static class Display
 {
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

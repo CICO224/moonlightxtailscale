@@ -29,10 +29,11 @@ internal static class DemoShots
             Dashboard(Path.Combine(folder, $"dashboard-{name}.png"));
             Sunshine(Path.Combine(folder, $"sunshine-{name}.png"));
             Setup(Path.Combine(folder, $"setup-{name}.png"));
+            Preset(Path.Combine(folder, $"preset-{name}.png"));
         }
     }
 
-    // ------------------------------------------------------------------ the three pictures
+    // ------------------------------------------------------------------ the pictures
 
     private static void Dashboard(string path)
     {
@@ -58,6 +59,12 @@ internal static class DemoShots
         g.GoToStep(3);
         g.PeerList.SelectedIndex = 0;
         Render(g, path, height: double.MaxValue);
+    }
+
+    private static void Preset(string path)
+    {
+        var s = new PresetSettings { Height = 1080, Fps = 60, BitrateKbps = 25000, Codec = "HEVC" };
+        Render(new PresetEditor(StreamPresets.Balanced, s, screen: (1920, 1200, 120)), path, height: double.MaxValue);
     }
 
     // ------------------------------------------------------------------ made-up data

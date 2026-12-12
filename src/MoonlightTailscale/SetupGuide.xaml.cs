@@ -180,7 +180,7 @@ public partial class SetupGuide : Window
     private void OpenHostDialog(HostConfig? prefill)
     {
         var template = _c.Hosts.Select(x => x.Config.Wake).FirstOrDefault(x => x.HasRelay);
-        var dlg = new HostDialog(null, template, prefill) { Owner = this };
+        var dlg = new HostDialog(null, template, prefill, _c.Config.CustomPresets) { Owner = this };
         if (dlg.ShowDialog() != true || dlg.Result == null) return;
         _c.AddHost(dlg.Result);
         PcResult.Text = $"Added {dlg.Result.Name}.";

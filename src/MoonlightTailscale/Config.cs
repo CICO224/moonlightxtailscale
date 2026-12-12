@@ -25,24 +25,6 @@ public sealed class WakeConfig
     public WakeConfig Clone() => new() { Mac = Mac, RelayHost = RelayHost, RelayPort = RelayPort, RelayUser = RelayUser };
 }
 
-public static class StreamPresets
-{
-    public const string Default = "Default";
-    public const string BatterySaver = "Battery saver";
-    public const string Balanced = "Balanced";
-    public const string MaxQuality = "Max quality";
-
-    public static readonly string[] All = { Default, BatterySaver, Balanced, MaxQuality };
-
-    public static string Describe(string preset) => preset switch
-    {
-        BatterySaver => "720p, shaped to this screen · 30 fps · 5 Mbps: saves battery and data",
-        Balanced => "1080p, shaped to this screen · 60 fps · 20 Mbps",
-        MaxQuality => "This screen's resolution and refresh rate · 80 Mbps",
-        _ => "Uses Moonlight's own settings",
-    };
-}
-
 public sealed class HostConfig
 {
     public string Name { get; set; } = "";
@@ -88,6 +70,12 @@ public sealed class AppConfig
     public bool StreamHotkey { get; set; } = true;
     /// <summary>The first-run setup guide was finished or skipped.</summary>
     public bool SetupDone { get; set; }
+    /// <summary>Use Battery saver for every PC while this device is unplugged.</summary>
+    public bool BatterySaverOnBattery { get; set; }
+    /// <summary>One preset for every PC (picked in the tray or Settings); null = each PC's own choice.</summary>
+    public string? QualityForAll { get; set; }
+    /// <summary>Your own values for Battery saver, Balanced and Max quality. Missing = the defaults.</summary>
+    public Dictionary<string, PresetSettings> CustomPresets { get; set; } = new();
     public DateTime? LastUpdateCheck { get; set; }
     public List<HostConfig> Hosts { get; set; } = new();
 }
@@ -154,6 +142,10 @@ public static partial class ConfigStore
         cfg.Hosts ??= new();
         if (cfg.RefreshSeconds < 2) cfg.RefreshSeconds = 5;
         if (cfg.WakeTimeoutSeconds < 20) cfg.WakeTimeoutSeconds = 180;
+        if (cfg.QualityForAll != null && !StreamPresets.All.Contains(cfg.QualityForAll)) cfg.QualityForAll = null;
+        cfg.CustomPresets = (cfg.CustomPresets ?? new())
+            .Where(kv => StreamPresets.Editable.Contains(kv.Key) && kv.Value != null)
+            .ToDictionary(kv => kv.Key, kv => { kv.Value.Normalize(); return kv.Value; });
 
         foreach (var h in cfg.Hosts)
         {

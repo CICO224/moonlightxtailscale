@@ -59,6 +59,7 @@ public partial class MainWindow : Window
         MoonlightRow.Description = _c.Config.MoonlightPath;
         ConfigRow.Description = ConfigStore.FilePath;
         SyncTaskbar();
+        SyncQuality();
     }
 
     private void UpdateEmptyState() =>

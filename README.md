@@ -39,7 +39,8 @@ If the PC is already on, the button just says **Stream Desktop**.
 
 - **One click** to wake and stream, or press **Ctrl+Alt+M** from anywhere.
 - **Gets out of the way:** hides while Moonlight is open and comes back when you stop.
-- **Home and away quality** that switches by itself, plus Moonlight's own settings built in.
+- **Your own quality presets:** set the resolution, frame rate, bitrate and codec for *Battery saver*, *Balanced* and *Max quality*, with a live preview and how much data an hour uses.
+- **Quality that follows you:** home and away presets switch by themselves, *Battery saver* can kick in when you unplug, and the tray icon switches every PC at once.
 - **Knows your connection:** *Home network · 4 ms*, *Relayed via SIN · 85 ms*, and a clear banner if Sunshine stops answering.
 - **"PC is ready" notifications** with a **Stream now** button, and a tray icon that shows a green dot when a PC is ready.
 - **Windows 11 look** in light and dark, a first-run **setup guide**, and **one-click updates** that are checked before installing.
@@ -52,6 +53,14 @@ If the PC is already on, the button just says **Stream Desktop**.
   <tr>
     <td align="center"><sub>Tells you what's wrong, and how to fix it</sub></td>
     <td align="center"><sub>Setup guide: pick your PC from your tailnet</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/preset-dark.png"><img src="docs/images/preset-light.png" alt="Editing the Balanced preset: 1080p, 60 fps, 25 Mbps, HEVC, with a live summary of 1920 × 1200 on this screen and about 11 GB of data per hour"></picture></td>
+    <td width="50%"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Make each preset your own</sub></td>
+    <td></td>
   </tr>
 </table>
 

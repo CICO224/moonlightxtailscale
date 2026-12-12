@@ -379,6 +379,19 @@ public partial class App : Application
         }
         if (c.Hosts.Count > 0) menu.Items.Add(new Separator());
 
+        // Quality for the next stream on every PC, without opening the window.
+        var quality = new MenuItem { Header = "Stream quality" };
+        foreach (var (preset, name) in StreamPresets.ForEveryPc)
+        {
+            var p = preset;
+            var choice = new MenuItem { Header = name, IsCheckable = true, IsChecked = c.Config.QualityForAll == p };
+            choice.Click += (_, _) => { c.SetQualityForAll(p); _main?.SyncSettings(); };
+            quality.Items.Add(choice);
+        }
+        if (c.Config.BatterySaverOnBattery && c.Config.QualityForAll == null && Power.OnBattery())
+            quality.Items.Add(new MenuItem { Header = "On battery: using Battery saver", IsEnabled = false });
+        menu.Items.Add(quality);
+
         if (TranslucentTb.IsInstalled)
         {
             var taskbar = new MenuItem { Header = "Transparent taskbar", IsCheckable = true, IsChecked = TranslucentTb.IsRunning };

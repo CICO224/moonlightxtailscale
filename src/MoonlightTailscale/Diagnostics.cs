@@ -83,7 +83,8 @@ public static partial class Diagnostics
             Line("  Sunshine", h.SunshineUp ? $"port {Moonlight.SunshinePort} open" : $"port {Moonlight.SunshinePort} not answering");
             Line("  Home network", string.IsNullOrEmpty(cfg.LanAddress) ? "not seen yet"
                 : $"{Redact(cfg.LanAddress)} · you're {(h.AtHome ? "on it" : "away")}");
-            Line("  Quality", cfg.HomePreset == null ? cfg.Preset : $"home {cfg.HomePreset} · away {cfg.Preset}");
+            Line("  Quality", (cfg.HomePreset == null ? cfg.Preset : $"home {cfg.HomePreset} · away {cfg.Preset}") +
+                $" · now {h.Quality.Preset}{(h.Quality.Reason == "" ? "" : $" ({h.Quality.Reason})")}");
             Line("  Apps", $"{string.Join(", ", cfg.Apps)} (one click: {cfg.DefaultApp})");
             Line("  MAC", w.IsConfigured ? Redact(w.Mac) : "not set (Wake won't work)");
             if (w.HasRelay)

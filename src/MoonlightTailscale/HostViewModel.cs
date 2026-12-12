@@ -30,7 +30,11 @@ public sealed class PendingWake
 
 public sealed class HostViewModel : Observable
 {
-    public HostViewModel(HostConfig config) { Config = config; }
+    /// <param name="app">App settings, for the quality rules that apply to every PC (tray choice, on battery).</param>
+    public HostViewModel(HostConfig config, AppConfig? app = null) { Config = config; _app = app; }
+
+    private readonly AppConfig? _app;
+    private bool _onBattery;
 
     public HostConfig Config { get; private set; }
     public string Name => Config.Name;
@@ -53,7 +57,13 @@ public sealed class HostViewModel : Observable
     /// <summary>This device is on the PC's home network (the home stream quality applies).</summary>
     public bool AtHome { get; private set; }
 
-    public string CurrentPreset => Config.PresetFor(AtHome);
+    /// <summary>The preset one click uses right now, and why.</summary>
+    public QualityChoice Quality => QualityChoice.Resolve(_app, Config, AtHome, _onBattery);
+
+    public string CurrentPreset => Quality.Preset;
+
+    /// <summary>Re-reads the quality rules (after Settings or the tray menu change them).</summary>
+    public void RefreshQuality() { _onBattery = _app != null && Power.OnBattery(); RaiseAll(); }
 
     private PeerInfo? _peer;
     public PeerInfo? Peer => _peer;
@@ -70,6 +80,7 @@ public sealed class HostViewModel : Observable
         LatencyMs = sunshineUp ? latencyMs ?? LatencyMs : null;
         _peer = ts?.FindPeer(Config.Address);
         AtHome = HomeNetwork.IsAtHome(Config, _peer);
+        _onBattery = _app != null && Power.OnBattery();
         HostState s;
         if (ts == null) s = HostState.Checking;
         else if (sunshineUp) s = HostState.Online;
@@ -135,17 +146,8 @@ public sealed class HostViewModel : Observable
         }
     }
 
-    /// <summary>" · Max quality (home)" — which stream quality one click uses right now. Empty for Moonlight's own settings with no home/away split.</summary>
-    public string PresetSuffix
-    {
-        get
-        {
-            var p = CurrentPreset;
-            if (Config.HomePreset == null || Config.HomePreset == Config.Preset)
-                return p == StreamPresets.Default ? "" : $" · {p}";
-            return $" · {(p == StreamPresets.Default ? "Moonlight settings" : p)} ({(AtHome ? "home" : "away")})";
-        }
-    }
+    /// <summary>" · Max quality (home)" — which stream quality one click uses right now. Empty for Moonlight's own settings with no reason to mention.</summary>
+    public string PresetSuffix => Quality.Suffix;
 
     /// <summary>How Tailscale reaches the PC and how fast, e.g. "Direct · 24 ms" or "Relayed via SIN · 85 ms · may stutter".</summary>
     public static string ConnectionText(PeerInfo? peer, int? latencyMs, bool atHome)

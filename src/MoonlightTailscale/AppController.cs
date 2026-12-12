@@ -61,7 +61,7 @@ public sealed class AppController
     {
         Config = config;
         IsDemo = demo;
-        foreach (var h in Config.Hosts) Hosts.Add(new HostViewModel(h));
+        foreach (var h in Config.Hosts) Hosts.Add(new HostViewModel(h, Config));
         _timer = new DispatcherTimer();
         if (demo) return;
 
@@ -101,6 +101,23 @@ public sealed class AppController
         if (IsDemo) return;
         Config.Hosts = Hosts.Select(h => h.Config).ToList();
         ConfigStore.Save(Config);
+    }
+
+    /// <summary>Uses one preset for every PC (null = each PC's own choice), from the tray or Settings.</summary>
+    public void SetQualityForAll(string? preset)
+    {
+        if (Config.QualityForAll == preset) return;
+        Config.QualityForAll = preset;
+        SaveConfig();
+        Log(preset == null ? "Stream quality: each PC's own choice" : $"Stream quality: {preset} for every PC");
+        RefreshQuality();
+    }
+
+    /// <summary>Shows the new quality choice on every PC after a rule or preset changes.</summary>
+    public void RefreshQuality()
+    {
+        foreach (var h in Hosts) h.RefreshQuality();
+        StatusChanged?.Invoke();
     }
 
     private static Window? Owner => App.Current.MainWindowIfOpen;
@@ -264,14 +281,15 @@ public sealed class AppController
         try
         {
             var atHome = HomeNetwork.IsAtHome(h.Config, h.Peer);
-            Moonlight.Stream(Config, h.Config, app, atHome);
+            var quality = QualityChoice.Resolve(Config, h.Config, atHome, Power.OnBattery());
+            Moonlight.Stream(Config, h.Config, app, quality.Preset);
             if (_streamingHost != null && _streamingHost != h) _streamingHost.SetStreaming(false);
             _streamingHost = h;
             _streamStartedByApp = DateTime.Now;
             h.SetStreaming(true);
-            var p = h.Config.PresetFor(atHome);
-            var where = h.Config.HomePreset == null ? "" : atHome ? ", at home" : ", away";
-            var preset = p == StreamPresets.Default ? (where == "" ? "" : $" (Moonlight settings{where})") : $" ({p}{where})";
+            var name = quality.Preset == StreamPresets.Default ? "Moonlight settings" : quality.Preset;
+            var reason = quality.Reason == QualityChoice.Home ? "at home" : quality.Reason;
+            var preset = quality.Reason != "" ? $" ({name}, {reason})" : quality.Preset != StreamPresets.Default ? $" ({name})" : "";
             Log($"Streaming {app} from {h.Name}{preset}");
         }
         catch (Exception ex) { Log($"Couldn't start Moonlight: {ex.Message}"); }
@@ -430,7 +448,7 @@ public sealed class AppController
 
     public void AddHost(HostConfig cfg)
     {
-        Hosts.Add(new HostViewModel(cfg));
+        Hosts.Add(new HostViewModel(cfg, Config));
         SaveConfig();
         Log($"Added {cfg.Name}");
         HostsChanged?.Invoke();

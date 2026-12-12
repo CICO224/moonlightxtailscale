@@ -193,6 +193,28 @@
           </StackPanel>
         </Border>
 
+        <!-- Stream quality -->
+        <TextBlock Text="Stream quality" Style="{StaticResource SectionHeader}"/>
+        <local:SettingRow x:Name="QualityAllRow" Glyph="&#xE7F4;" Title="Use for every PC"
+                          Description="Overrides each PC's own choice. You can also change it from the tray icon">
+          <ComboBox x:Name="QualityAllBox" MinWidth="190" SelectionChanged="QualityAll_Changed"
+                    AutomationProperties.Name="Stream quality for every PC"/>
+        </local:SettingRow>
+        <local:SettingRow Glyph="&#xE83F;" Title="Battery saver when unplugged"
+                          Description="Stream with Battery saver while this device runs on battery">
+          <CheckBox x:Name="BatteryRuleToggle" Style="{StaticResource ToggleSwitch}" Click="BatteryRule_Click"
+                    AutomationProperties.Name="Battery saver when unplugged"/>
+        </local:SettingRow>
+        <local:SettingRow x:Name="BatteryPresetRow" Glyph="&#xE9E9;" Title="Battery saver preset" Tag="Battery saver">
+          <Button Content="Edit" MinWidth="80" Click="EditPreset_Click" AutomationProperties.Name="Edit Battery saver preset"/>
+        </local:SettingRow>
+        <local:SettingRow x:Name="BalancedPresetRow" Glyph="&#xE9E9;" Title="Balanced preset" Tag="Balanced">
+          <Button Content="Edit" MinWidth="80" Click="EditPreset_Click" AutomationProperties.Name="Edit Balanced preset"/>
+        </local:SettingRow>
+        <local:SettingRow x:Name="MaxPresetRow" Glyph="&#xE9E9;" Title="Max quality preset" Tag="Max quality">
+          <Button Content="Edit" MinWidth="80" Click="EditPreset_Click" AutomationProperties.Name="Edit Max quality preset"/>
+        </local:SettingRow>
+
         <!-- Settings -->
         <TextBlock Text="Settings" Style="{StaticResource SectionHeader}"/>
         <local:SettingRow Glyph="&#xE7E8;" Title="Start with Windows" Description="Open in the system tray when you sign in">

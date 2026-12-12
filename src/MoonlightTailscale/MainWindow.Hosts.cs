@@ -75,13 +75,14 @@ public partial class MainWindow
         sb.AppendLine($"Apps            {string.Join(", ", h.Config.Apps)}");
         sb.AppendLine($"Default app     {h.Config.DefaultApp}");
         if (h.Config.HomePreset == null)
-            sb.AppendLine($"Stream quality  {h.Config.Preset} ({StreamPresets.Describe(h.Config.Preset)})");
+            sb.AppendLine($"Stream quality  {h.Config.Preset} ({StreamPresets.Describe(h.Config.Preset, _c.Config.CustomPresets)})");
         else
         {
-            sb.AppendLine($"Quality home    {h.Config.HomePreset} ({StreamPresets.Describe(h.Config.HomePreset)})");
-            sb.AppendLine($"Quality away    {h.Config.Preset} ({StreamPresets.Describe(h.Config.Preset)})");
+            sb.AppendLine($"Quality home    {h.Config.HomePreset} ({StreamPresets.Describe(h.Config.HomePreset, _c.Config.CustomPresets)})");
+            sb.AppendLine($"Quality away    {h.Config.Preset} ({StreamPresets.Describe(h.Config.Preset, _c.Config.CustomPresets)})");
         }
-        sb.AppendLine($"Right now       {(h.AtHome ? "at home" : "away")} · uses {h.CurrentPreset}");
+        var q = h.Quality;
+        sb.AppendLine($"Right now       {(h.AtHome ? "at home" : "away")} · uses {q.Preset}{(q.Reason is QualityChoice.FromTray or QualityChoice.OnBattery ? $" ({q.Reason})" : "")}");
         sb.AppendLine($"Latency         {(h.LatencyMs is int ms ? $"{ms} ms" : "-")}");
         sb.AppendLine();
         if (peer != null)
@@ -107,7 +108,7 @@ public partial class MainWindow
     private void EditHost(HostViewModel? h, HostConfig? prefill = null)
     {
         var template = _c.Hosts.Select(x => x.Config.Wake).FirstOrDefault(x => x.HasRelay);
-        var dlg = new HostDialog(h?.Config.Clone(), template, prefill) { Owner = this };
+        var dlg = new HostDialog(h?.Config.Clone(), template, prefill, _c.Config.CustomPresets) { Owner = this };
         if (dlg.ShowDialog() != true || dlg.Result == null) return;
         if (h == null) _c.AddHost(dlg.Result);
         else _c.ReplaceHost(h, dlg.Result);

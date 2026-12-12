@@ -19,11 +19,21 @@ The setup guide adds your PC for you. To add one yourself (or another PC later),
 - **Name in Moonlight**: pick it from the list (these are the PCs you've paired in Moonlight).
 - **Tailscale address**: the PC's 100.x.y.z address, shown in the Tailscale app.
 - **Apps**: e.g. `Desktop, Steam Big Picture`. The first one is what the main button streams.
-- **Stream quality at home / away**: *Battery saver* (720p30), *Balanced* (1080p60), *Max quality* (your screen) or Moonlight's own settings. *Battery saver* and *Balanced* are shaped to your screen, so a 16:10 laptop gets 1920×1200. The app notices where you are and switches by itself.
+- **Stream quality at home / away**: *Battery saver* (720p30), *Balanced* (1080p60), *Max quality* (your screen) or Moonlight's own settings. Presets are shaped to your screen, so a 16:10 laptop gets 1920×1200. The app notices where you are and switches by itself.
 - **MAC address**: with the PC on and your laptop on the same home network, press **Detect**. You can also leave it empty; the app fills it in the first time it sees the PC at home.
 - **Wake it from away through a relay** *(optional)*: your relay's Tailscale address, SSH port (8022 for Termux) and user name. Then right-click the PC › **Set up passwordless wake…** and type the relay's password once (once per laptop).
 
 Right-click a PC for more: stream another app, wake without streaming, test the network, view details, edit or remove.
+
+## Stream quality
+
+Under **Stream quality** on the main window:
+
+- **Battery saver / Balanced / Max quality preset › Edit**: choose the resolution (720p, 1080p, 1440p, 4K or this screen's), frame rate (up to what your screen shows), bitrate and, under *Advanced*, the video codec, HDR, V-Sync and frame pacing. The top of the window shows what the stream will be on this screen, and the slider shows about how much data an hour uses. **Reset to default** brings back the original values.
+- **Use for every PC**: one preset for all your PCs until you change it back to *Each PC's own choice*. The same list is in the tray icon's menu under **Stream quality**.
+- **Battery saver when unplugged**: streams use *Battery saver* while your laptop runs on battery.
+
+Which one wins: *Use for every PC* first, then *Battery saver when unplugged*, then each PC's home / away choice. The PC card shows the one in use, e.g. *Battery saver (on battery)* or *Max quality (home)*.
 
 ## Gaming PC: Wake-on-LAN
 
